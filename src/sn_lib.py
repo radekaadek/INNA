@@ -175,6 +175,61 @@ def track_ball(cands, seq, thr=0.3, gate=0.25, hold=8, lam=0.5):
     return out
 
 
+def viterbi(cands, seq, thr=0.1, lam=0.5, gate=0.25, miss=0.15, hold=8, topk=5, lag=None, mw=0.0):
+    """Offline max-sum path per clip. State = candidate (score>=thr) or MISS (carries the last real position of its best path).
+    Gain: candidate score; MISS: `miss`. Move penalty: lam*min(d/(gate*(1+age/4)),1) from the last real position, age = frames since it.
+    Output like track_ball: (N,3) x, y, conf (0 = none); a MISS run longer than `hold` is output as no estimate, shorter as held position."""
+    out = np.zeros((len(cands), 3))
+    for s in np.unique(seq):
+        idx = np.flatnonzero(seq == s)
+        # states per frame: list of (x, y, score) + final MISS at index -1
+        sts = [[c for c in cands[i][:topk] if c[2] >= thr] for i in idx]
+        score = None; back = []; arg = []  # last[j] = (x, y, age) for each state
+        for t, st in enumerate(sts):
+            n = len(st) + 1
+            sc = np.full(n, -1e9); bk = np.zeros(n, int); lp = [None] * n
+            for j in range(n):
+                gain = st[j][2] if j < len(st) else miss
+                if t == 0:
+                    sc[j] = gain; lp[j] = (st[j][0], st[j][1], 0) if j < len(st) else None; continue
+                for pj in range(len(last_prev)):
+                    pl = last_prev[pj]
+                    pen = 0.0
+                    if j < len(st) and pl is not None:
+                        d = np.hypot(st[j][0] - pl[0], (st[j][1] - pl[1]) * 0.5625)
+                        if mw and pl[2] == 0 and len(st[j]) > 4:  # candidate carries a predicted previous position (x, y, score, bx, by)
+                            d = (1 - mw) * d + mw * np.hypot(st[j][3] - pl[0], (st[j][4] - pl[1]) * 0.5625)
+                        pen = lam * min(d / (gate * (1 + pl[2] / 4)), 1.0)
+                    v = score[pj] + gain - pen
+                    if v > sc[j]:
+                        sc[j] = v; bk[j] = pj
+                        lp[j] = (st[j][0], st[j][1], 0) if j < len(st) else (None if pl is None else (pl[0], pl[1], pl[2] + 1))
+            back.append(bk); score = sc; last_prev = lp; arg.append(int(np.argmax(sc)))
+        T = len(sts)
+        if lag is None:  # offline: whole-clip optimum
+            j = arg[-1]; path = []
+            for t in range(T - 1, -1, -1):
+                path.append(j); j = back[t][j]
+            path = path[::-1]
+        else:  # fixed lag: frame t is decoded from the best path at t+lag (lag=0: causal)
+            path = []
+            for t in range(T):
+                u = min(t + lag, T - 1); j = arg[u]
+                for v in range(u, t, -1):
+                    j = back[v][j]
+                path.append(j)
+        pos = None; age = 10 ** 9
+        for t, j in enumerate(path):
+            i = idx[t]
+            if j < len(sts[t]):
+                pos = (sts[t][j][0], sts[t][j][1]); age = 0; out[i] = (*pos, sts[t][j][2])
+            else:
+                age += 1
+                if pos is not None and age <= hold:
+                    out[i] = (*pos, 0.01)
+    return out
+
+
 # ---- crop policy and metrics ------------------------------------------------------------------------------------------
 def policy_centers(player_hist, ball_xy, ball_conf, use_ball=True, margin=MARGIN):
     """Window containing the ball (with margin) that covers the most predicted player mass; players-only when no ball estimate."""
