@@ -27,7 +27,7 @@ import sn_lib as S
 RES = Path(__file__).resolve().parent.parent / "results"
 POSTS = {**L.POST, "ema_fast": dict(alpha=0.6, max_step=0.05)}
 SAMPLE_DT = 0.12  # seconds between analysed frames (the models were trained on every 3rd frame at 25 fps)
-VITERBI = dict(thr=0.1, lam=1.0, miss=0.2, hold=4)  # tuned for ball_r18 on the validation clips (notes_viterbi.md)
+VITERBI = dict(thr=0.05, lam=0.3, miss=0.2, hold=8)  # tuned for ball_h720aug_s0 on valid3 (exp_mf.py); fallback when exp_mf/summary.json lacks the run
 GREEDY = dict(thr=0.1, hold=16)  # greedy settings tuned on validation (fallback when results/sn_eval.json is missing)
 # camera path: weight of the target where the ball is lost, penalties on speed and acceleration; picked on the validation
 # clips (best ball-in-crop among settings at most as jerky as ema_fast)
@@ -165,6 +165,17 @@ def load_models(ball_run, players_run, dev):
     return bn.to(dev).eval(), pm.to(dev).eval()
 
 
+def ball_res(ball_run):
+    """Frame height the ball network was trained at (504 = 896x504, 720 = 1280x720; train_ball_mf.py --res)."""
+    return torch.load(RES / ball_run / "best.pt", map_location="cpu").get("res", 504)
+
+
+def viterbi_params(ball_run):
+    """Viterbi settings tuned on valid3 for this ball network (results/eksperymenty/exp_mf/summary.json), else VITERBI."""
+    p = RES / "eksperymenty" / "exp_mf" / "summary.json"
+    return json.load(open(p)).get(Path(ball_run).name, {}).get("viterbi_params", VITERBI) if p.exists() else VITERBI
+
+
 def tracker_params(ball_run):
     """Tracker threshold / hold tuned on validation by evaluate_sn.py, else the defaults of track_ball."""
     p = RES / "sn_eval.json"
@@ -257,14 +268,21 @@ def main():
     ap.add_argument("--smooth", default="path", choices=["path", *POSTS],
                     help="path: optimised offline camera path (default); others: causal EMA presets")
     ap.add_argument("--tracker", choices=["viterbi", "greedy"],
-                    help="ball tracker (default: viterbi for r18, greedy for yolo; the Viterbi costs were tuned on r18 scores)")
+                    help="ball tracker (default: viterbi for r18, greedy for yolo; the Viterbi costs are tuned per ball network on valid3, exp_mf.py)")
+    ap.add_argument("--lead", type=float, default=1.0,
+                    help="look-ahead in seconds: the window also keeps where the tracked ball will be this much later "
+                         "(shows where a shot or long pass goes; 0 = off)")
+    ap.add_argument("--lead-push", action="store_true",
+                    help="when the ball now and the ball ahead do not fit together, lean towards the ball ahead (more aggressive)")
     ap.add_argument("--no-cuts", action="store_true", help="treat the whole input as one shot (no cut detection)")
     ap.add_argument("--zoom", type=float, default=1.0,
                     help="maximum dynamic zoom (1 = off; 1.5 recommended for 1080p input, higher zoom softens the picture). "
                          "Frames the ball and its nearest players, detected with YOLO11n")
     ap.add_argument("--detector", default="r18", choices=["r18", "yolo"],
                     help="r18: ResNet-18 ball heatmap + player histogram networks; yolo: 2-class YOLO11n for both")
-    ap.add_argument("--ball-run", default="ball_r18")
+    ap.add_argument("--ball-run", default="ball_h720aug_s0",
+                    help="ball network folder in results/ (ball_h720aug_s0: 1280x720 input + H250 data + weather / light / camera "
+                         "augmentation, best; ball_h250full_s0: previous default, 896x504; ball_r18: original)")
     ap.add_argument("--players-run", default="players_sn_r18")
     ap.add_argument("--yolo-weights", default=str(RES / "yolo11n_sn" / "train" / "weights" / "best.pt"))
     ap.add_argument("--preview", action="store_true", help="also write <out>_preview.mp4 (full frame with the crop window)")
@@ -284,8 +302,9 @@ def main():
     step = max(1, round(fps * SAMPLE_DT))
 
     # pass 1: sampled analysis at the ball network's resolution
-    vf = f"select='not(mod(n\\,{step}))',scale={S.W}:{S.H}:flags=bilinear"
-    sampled = ShotDetector(decode(a.video, start, dur, S.W, S.H, vf))
+    aw, ah = (1280, 720) if a.detector == "r18" and ball_res(a.ball_run) == 720 else (S.W, S.H)  # ball network input size
+    vf = f"select='not(mod(n\\,{step}))',scale={aw}:{ah}:flags=bilinear"
+    sampled = ShotDetector(decode(a.video, start, dur, aw, ah, vf))
     zoom = a.zoom > 1.0
     if a.detector == "yolo":
         cands, hists, boxes = analyse_yolo(sampled, a.yolo_weights, a.device)
@@ -302,11 +321,12 @@ def main():
     cands = S.filter_static(cands, whole)  # overlay statistics over the whole input (a short shot could lose a still ball)
     tracker = a.tracker or ("greedy" if a.detector == "yolo" else "viterbi")
     if tracker == "viterbi":
-        trk = VITERBI; est = S.viterbi(cands, seq, **trk)
+        trk = viterbi_params(a.ball_run); est = S.viterbi(cands, seq, **trk)
     else:
         trk = tracker_params("ball_yolo11n" if a.detector == "yolo" else a.ball_run)
         est = S.track_ball(cands, seq, thr=trk["thr"], hold=trk["hold"])
-    c = np.array([L.clamp_center(v) for v in S.policy_centers(hists, est[:, :2], est[:, 2])])
+    ahead = S.lookahead(est, seq, int(round(a.lead / SAMPLE_DT))) if a.lead > 0 else None
+    c = np.array([L.clamp_center(v) for v in S.policy_centers(hists, est[:, :2], est[:, 2], ahead=ahead, push=a.lead_push)])
     if a.smooth == "path":
         c = camera_path(c, seq, np.where(est[:, 2] > 0.05, 1.0, PATH["wmiss"]), PATH["lam1"], PATH["lam2"])
     else:

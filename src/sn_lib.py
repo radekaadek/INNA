@@ -231,8 +231,21 @@ def viterbi(cands, seq, thr=0.1, lam=0.5, gate=0.25, miss=0.15, hold=8, topk=5, 
 
 
 # ---- crop policy and metrics ------------------------------------------------------------------------------------------
-def policy_centers(player_hist, ball_xy, ball_conf, use_ball=True, margin=MARGIN):
-    """Window containing the ball (with margin) that covers the most predicted player mass; players-only when no ball estimate."""
+def lookahead(est, seq, n):
+    """Ball estimate n samples ahead (the latest confident one within n samples, same shot); conf 0 if none."""
+    f = np.zeros_like(est)
+    for i in range(len(est)):
+        for j in range(min(i + n, len(est) - 1), i, -1):
+            if seq[j] == seq[i] and est[j, 2] > 0.05:
+                f[i] = est[j]
+                break
+    return f
+
+
+def policy_centers(player_hist, ball_xy, ball_conf, use_ball=True, margin=MARGIN, ahead=None, push=False):
+    """Window containing the ball (with margin) that covers the most predicted player mass; players-only when no ball estimate.
+    ahead: optional (N,3) future ball estimate (lookahead()); the window must then also contain it when both fit, and with
+    push=True leans as far towards it as the current ball allows when they do not."""
     out = np.zeros(len(player_hist))
     k = max(1, int(round(FRAC * player_hist.shape[1])))
     n = player_hist.shape[1]
@@ -244,6 +257,14 @@ def policy_centers(player_hist, ball_xy, ball_conf, use_ball=True, margin=MARGIN
             ok = np.abs(cen - bx) <= FRAC / 2 - margin
             if not ok.any():
                 ok = np.abs(cen - bx) <= FRAC / 2
+            if ahead is not None and ahead[i, 2] > 0 and ok.any():
+                both = ok & (np.abs(cen - ahead[i, 0]) <= FRAC / 2 - margin)
+                if both.any():
+                    ok = both
+                elif push:
+                    cand = np.flatnonzero(ok)
+                    out[i] = cen[cand[np.argmin(np.abs(cen[cand] - ahead[i, 0]))]]
+                    continue
             if ok.any():
                 cand = np.flatnonzero(ok)
                 best = cand[np.flatnonzero(cs[cand] >= cs[cand].max() - 1e-9)]
