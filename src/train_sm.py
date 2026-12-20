@@ -27,7 +27,12 @@ def main():
     ap.add_argument("--max-min", type=float, default=0, help="wall-clock cap in minutes (0 = none)")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--data", default="sm", choices=["sm", "sn"], help="sm: SportsMOT football, sn: SN-Tracking-2023 (448x252 views)")
+    ap.add_argument("--sport", default="football",
+                    help="SportsMOT sport(s) for --data sm: football, basketball, volleyball, a comma list of them "
+                         "(trained and selected on their union), or all (= the three sports)")
     a = ap.parse_args()
+    if a.sport != "all" and not set(a.sport.split(",")) <= {"football", "basketball", "volleyball"}:
+        ap.error(f"unknown sport in --sport {a.sport}")
     out = RES / a.run; out.mkdir(parents=True, exist_ok=True)
     torch.manual_seed(a.seed); rng = np.random.default_rng(a.seed)
     if not torch.cuda.is_available():
@@ -37,7 +42,7 @@ def main():
         import sn_lib
         tr, va = sn_lib.load_small("train"), sn_lib.load_small("valid")
     else:
-        tr, va = L.load_split("train"), L.load_split("valid")
+        tr, va = L.load_split("train", a.sport), L.load_split("valid", a.sport)
     model = L.CropNet(a.backbone, a.head, a.two_frame).to(dev)
     model(L.prep(tr["images"][:2], tr["prev"][:2], a.two_frame))  # materialise the lazy layers
     opt = torch.optim.AdamW(model.parameters(), lr=a.lr, weight_decay=a.wd)

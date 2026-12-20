@@ -1,8 +1,9 @@
-"""SportsMOT football -> cached low-res frames + player-based 9:16 crop targets.
+"""SportsMOT (football by default; also basketball / volleyball) -> cached low-res frames + player-based 9:16 crop targets.
 
 Official train -> train/valid (split by video), official val -> test (SportsMOT test labels are hidden).
-Output: results/sm/{train,valid,test}.npz with images (N,H,W,3 uint8), prev (frame `GAP` frames earlier), per-frame player
-boxes (normalised xyxy, padded with -1), sequence id / frame index, oracle crop centre, player-count histogram."""
+Output: results/sm/{train,valid,test}.npz (other sports: results/sm_<sport>/) with images (N,H,W,3 uint8), prev (frame `GAP` frames earlier), per-frame player
+boxes (normalised xyxy, padded with -1), sequence id / frame index, oracle crop centre, player-count histogram.
+Usage: python sm_data.py [--sport football|basketball|volleyball]  (needs data/sportsmot/<sport>.txt and the extracted sequences)"""
 import argparse
 from pathlib import Path
 
@@ -19,12 +20,21 @@ STRIDE = 3       # keep every 3rd frame (8.3 fps)
 GAP = 6          # previous-frame offset (in original frames) for the 2-frame model
 BINS = 64        # resolution of the player-density histogram along x
 MAXP = 40        # max boxes kept per frame
-VALID_SEQS = 3   # last 3 official-train football videos form the internal validation split
+VALID_SEQS = 3   # last 3 official-train videos of the sport form the internal validation split
+SPORTS = ("football", "basketball", "volleyball")
+
+
+def out_dir(sport="football"):
+    return OUT if sport == "football" else ROOT / "results" / f"sm_{sport}"
+
+
+def seqs_of(split, sport="football"):
+    names = set((SRC / f"{sport}.txt").read_text().split())
+    return sorted(s.name for s in (SRC / split).iterdir() if s.name in names)
 
 
 def football(split):
-    names = set((SRC / "football.txt").read_text().split())
-    return sorted(s.name for s in (SRC / split).iterdir() if s.name in names)
+    return seqs_of(split, "football")
 
 
 def oracle_center(cx_players, frac=CROP_W_FRAC, grid=200):
@@ -58,7 +68,7 @@ def load(path):
     return np.asarray(Image.open(path).convert("RGB").resize((W, H), Image.BILINEAR))
 
 
-def build(split, seqs, out_name):
+def build(split, seqs, out_name, out=OUT):
     imgs, prev, boxes, seq_id, frame, ctr, dens = [], [], [], [], [], [], []
     for si, s in enumerate(seqs):
         d = SRC / split / s
@@ -72,19 +82,21 @@ def build(split, seqs, out_name):
             pad = -np.ones((MAXP, 4), np.float32); pad[: min(len(b), MAXP)] = b[:MAXP]
             boxes.append(pad); seq_id.append(si); frame.append(f)
             ctr.append(oracle_center(cx)); dens.append(density(cx))
-    OUT.mkdir(parents=True, exist_ok=True)
-    np.savez(OUT / f"{out_name}.npz", images=np.stack(imgs), prev=np.stack(prev), boxes=np.stack(boxes),
+    out.mkdir(parents=True, exist_ok=True)
+    np.savez(out / f"{out_name}.npz", images=np.stack(imgs), prev=np.stack(prev), boxes=np.stack(boxes),
              seq=np.array(seq_id), frame=np.array(frame), center=np.array(ctr, np.float32), density=np.stack(dens),
              seqs=np.array(seqs))
     print(out_name, len(imgs), "frames,", len(seqs), "videos", flush=True)
 
 
 def main():
-    argparse.ArgumentParser().parse_args()
-    tr = football("train")
-    build("train", tr[:-VALID_SEQS], "train")
-    build("train", tr[-VALID_SEQS:], "valid")
-    build("val", football("val"), "test")
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--sport", default="football", choices=SPORTS)
+    a = ap.parse_args()
+    tr, out = seqs_of("train", a.sport), out_dir(a.sport)
+    build("train", tr[:-VALID_SEQS], "train", out)
+    build("train", tr[-VALID_SEQS:], "valid", out)
+    build("val", seqs_of("val", a.sport), "test", out)
 
 
 if __name__ == "__main__":

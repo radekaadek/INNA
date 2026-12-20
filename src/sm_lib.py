@@ -8,15 +8,26 @@ import torch.nn.functional as F
 import torchvision
 
 from crop import CROP_W_FRAC
-from sm_data import BINS, OUT
+from sm_data import BINS, SPORTS, out_dir
 
 FRAC = CROP_W_FRAC
 MEAN = torch.tensor([0.485, 0.456, 0.406]).view(1, 3, 1, 1)
 STD = torch.tensor([0.229, 0.224, 0.225]).view(1, 3, 1, 1)
 
 
-def load_split(name):
-    d = np.load(OUT / f"{name}.npz")
+def load_split(name, sport="football"):
+    """Cached split of one sport, or of several concatenated (sequence ids kept distinct):
+    sport='all' = the three sports, or a comma list such as 'football,basketball'."""
+    sports = SPORTS if sport == "all" else tuple(sport.split(","))
+    if len(sports) > 1:
+        parts = [load_split(name, sp) for sp in sports]
+        out, off = {}, 0
+        for d in parts:
+            d = dict(d); d["seq"] = d["seq"] + off; off += len(d["seqs"])
+            for k, v in d.items():
+                out.setdefault(k, []).append(v)
+        return {k: np.concatenate(v) for k, v in out.items()}
+    d = np.load(out_dir(sport) / f"{name}.npz")
     return {k: d[k] for k in d.files}
 
 

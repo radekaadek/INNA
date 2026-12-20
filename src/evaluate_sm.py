@@ -22,7 +22,9 @@ def eval_cropnets(test):
         if not (RES / run / "train_log.json").exists():
             continue
         ck = torch.load(d, map_location="cuda")
-        c = ck["cfg"]
+        c = ck.get("cfg")
+        if c is None or c.get("data", "sm") != "sm" or c.get("sport", "football") != "football":  # skip SN and other-sport models
+            continue
         m = L.CropNet(c["backbone"], c["head"], c["two_frame"], pretrained=False).cuda()
         m(L.prep(test["images"][:2], test["prev"][:2], c["two_frame"]))
         m.load_state_dict(ck["state"])
