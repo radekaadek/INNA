@@ -36,27 +36,52 @@ def load_small(split, size=(448, 252)):
 
 
 # ---- ball network -----------------------------------------------------------------------------------------------------
-class BallNet(nn.Module):
-    """ResNet-18 encoder + light FPN decoder -> stride-4 ball heatmap logits (B,1,H/4,W/4)."""
+TIMM_BALL_BACKBONES = {"mobilenetv4s": "mobilenetv4_conv_small.e2400_r224_in1k",
+                       "mobilenetv3l": "mobilenetv3_large_100.ra_in1k"}
 
-    def __init__(self, pretrained=True, in_ch=3):
+
+class BallNet(nn.Module):
+    """Encoder + light FPN decoder -> stride-4 ball heatmap logits (B,1,H/4,W/4).
+    backbone: resnet18 (default, all earlier runs) or a lightweight timm network from TIMM_BALL_BACKBONES (stages at
+    strides 4, 8, 16, 32 feed the same decoder; single-frame input only)."""
+
+    def __init__(self, pretrained=True, in_ch=3, backbone="resnet18"):
         super().__init__()
-        r = torchvision.models.resnet18(weights=torchvision.models.ResNet18_Weights.DEFAULT if pretrained else None)
-        if in_ch != 3:  # extra input channels (e.g. a prior map): new conv1 weights start at zero
-            w = r.conv1.weight.data; r.conv1 = nn.Conv2d(in_ch, 64, 7, 2, 3, bias=False)
-            r.conv1.weight.data.zero_(); r.conv1.weight.data[:, :3] = w
-        self.stem = nn.Sequential(r.conv1, r.bn1, r.relu, r.maxpool)
-        self.l1, self.l2, self.l3, self.l4 = r.layer1, r.layer2, r.layer3, r.layer4
-        self.lat = nn.ModuleList([nn.Conv2d(c, 64, 1) for c in (64, 128, 256, 512)])
+        self.backbone = backbone
+        if backbone == "resnet18":
+            r = torchvision.models.resnet18(weights=torchvision.models.ResNet18_Weights.DEFAULT if pretrained else None)
+            if in_ch != 3:  # extra input channels (e.g. a prior map): new conv1 weights start at zero
+                w = r.conv1.weight.data; r.conv1 = nn.Conv2d(in_ch, 64, 7, 2, 3, bias=False)
+                r.conv1.weight.data.zero_(); r.conv1.weight.data[:, :3] = w
+            self.stem = nn.Sequential(r.conv1, r.bn1, r.relu, r.maxpool)
+            self.l1, self.l2, self.l3, self.l4 = r.layer1, r.layer2, r.layer3, r.layer4
+            chs = (64, 128, 256, 512)
+        else:
+            import timm
+            assert in_ch == 3, "lightweight backbones take a single RGB frame"
+            self.enc = timm.create_model(TIMM_BALL_BACKBONES[backbone], pretrained=pretrained, features_only=True,
+                                         out_indices=(1, 2, 3, 4))
+            chs = tuple(self.enc.feature_info.channels())
+        self.lat = nn.ModuleList([nn.Conv2d(c, 64, 1) for c in chs])
         self.out = nn.Sequential(nn.Conv2d(64, 64, 3, padding=1, bias=False), nn.BatchNorm2d(64), nn.ReLU(True), nn.Conv2d(64, 1, 1))
         nn.init.constant_(self.out[-1].bias, -4.6)  # prior p=0.01
 
     def forward(self, x):
-        c1 = self.l1(self.stem(x)); c2 = self.l2(c1); c3 = self.l3(c2); c4 = self.l4(c3)
+        if self.backbone == "resnet18":
+            c1 = self.l1(self.stem(x)); c2 = self.l2(c1); c3 = self.l3(c2); c4 = self.l4(c3)
+        else:
+            c1, c2, c3, c4 = self.enc(x)
         p = self.lat[3](c4)
         for lat, c in ((self.lat[2], c3), (self.lat[1], c2), (self.lat[0], c1)):
             p = F.interpolate(p, size=c.shape[-2:], mode="nearest") + lat(c)
         return self.out(p)
+
+
+def load_ballnet(ck):
+    """BallNet from a checkpoint dict (best.pt of train_ball*.py); the backbone is stored since the lightweight variants."""
+    m = BallNet(pretrained=False, backbone=ck.get("backbone", "resnet18"))
+    m.load_state_dict(ck["state"])
+    return m
 
 
 def focal_loss(logit, gt):

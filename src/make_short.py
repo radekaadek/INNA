@@ -156,8 +156,7 @@ def decode(src, start, dur, w, h, vf=None):
 
 
 def load_models(ball_run, players_run, dev):
-    bn = S.BallNet(pretrained=False)
-    bn.load_state_dict(torch.load(RES / ball_run / "best.pt", map_location="cpu")["state"])
+    bn = S.load_ballnet(torch.load(RES / ball_run / "best.pt", map_location="cpu"))
     ck = torch.load(RES / players_run / "best.pt", map_location="cpu"); c = ck["cfg"]
     pm = L.CropNet(c["backbone"], c["head"], c["two_frame"], pretrained=False)
     pm(L.prep(np.zeros((2, 252, 448, 3), np.uint8), None, False, "cpu"))  # materialise the lazy layers

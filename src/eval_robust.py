@@ -72,7 +72,7 @@ def main():
     for run in runs:
         ck = torch.load(run_dir(run) / "best.pt"); r = ck.get("res", 504)
         fd, size = ("frames720", (1280, 720)) if r == 720 else ("frames", (S.W, S.H))
-        m = S.BallNet(pretrained=False).cuda().eval(); m.load_state_dict(ck["state"])
+        m = S.load_ballnet(ck).cuda().eval()
         for split, d in data.items():
             for corr in A.CORRUPTIONS:
                 key = f"{run}|{split}|{corr}"

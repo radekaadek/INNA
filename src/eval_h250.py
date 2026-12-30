@@ -28,7 +28,7 @@ def cands(run, d, split):
     p = OUT / f"cands_{run}_{split}.pkl"
     if not p.exists():
         ck = torch.load(run_dir(run) / "best.pt"); set_res(ck.get("res", 504))
-        m = S.BallNet(pretrained=False).cuda(); m.load_state_dict(ck["state"])
+        m = S.load_ballnet(ck).cuda()
         pickle.dump(candidates(m, d, split, 1), open(p, "wb")); set_res(504)
     return pickle.load(open(p, "rb"))
 

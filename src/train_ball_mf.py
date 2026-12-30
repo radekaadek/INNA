@@ -128,6 +128,8 @@ def main():
     ap.add_argument("--train", default="train", help="labelled train split (stride-4 frames in frames/train), e.g. train45")
     ap.add_argument("--dense-set", default="train_dense"); ap.add_argument("--pseudo-set", default="pseudo_challenge")
     ap.add_argument("--valid", default="valid3", help="checkpoint selection split, e.g. valid12")
+    ap.add_argument("--backbone", default="resnet18", choices=["resnet18", *S.TIMM_BALL_BACKBONES],
+                    help="encoder of BallNet: resnet18 or a lightweight network (single-frame input only)")
     ap.add_argument("--res", type=int, default=504, choices=[504, 720], help="frame height: 504 (896x504) or 720 (1280x720, frames720)")
     ap.add_argument("--aug", action="store_true", help="weather / light / camera augmentation (augment.py): fog, exposure, "
                     "colour, sun and shadow, noise, rotation / zoom / keystone tilt")
@@ -147,7 +149,7 @@ def main():
             parts.append(S.load("h250_train"))
         tr = {"names": np.concatenate([p["names"] for p in parts]), "ball": np.concatenate([p["ball"] for p in parts])}
         print("training samples:", [len(p["names"]) for p in parts], flush=True)
-    model = S.BallNet(in_ch=3 * a.frames).cuda()
+    model = S.BallNet(in_ch=3 * a.frames, backbone=a.backbone).cuda()
     opt = torch.optim.AdamW(model.parameters(), lr=a.lr, weight_decay=1e-2)
     sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=a.lr, total_steps=a.epochs * (a.per_epoch // a.bs), pct_start=0.1)
     log, best = [], -1
@@ -166,7 +168,7 @@ def main():
         log.append({"epoch": ep + 1, "train_loss": tot / n, "val_top1_hit": hits[0], **({"val2_top1_hit": hits[1]} if a.valid2 else {}),
                     "sec": time.time() - t0}); print(log[-1], flush=True)
         if hit > best:
-            best = hit; torch.save({"state": model.state_dict(), "frames": a.frames, "res": a.res}, out / "best.pt")
+            best = hit; torch.save({"state": model.state_dict(), "frames": a.frames, "res": a.res, "backbone": a.backbone}, out / "best.pt")
     model.load_state_dict(torch.load(out / "best.pt")["state"])
     pickle.dump({a.valid: candidates(model, va, a.valid, a.frames), "test": candidates(model, te, "test", a.frames)}, open(out / "cands.pkl", "wb"))
     json.dump({"args": vars(a), "log": log, "best": best}, open(out / "train_log.json", "w"), indent=1)
