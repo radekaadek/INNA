@@ -6,30 +6,32 @@
 \usepackage{cite}
 \usepackage{url}
 \usepackage{microtype}
+% Clickable citations, cross-references and URLs. IEEE Xplore does not accept PDFs with links:
+% change \linkstrue to \linksfalse before you make the camera-ready file.
+\newif\iflinks
+\linkstrue
+\iflinks\usepackage[hidelinks,bookmarks=false]{hyperref}\fi
 
 \begin{document}
 
 \title{Cropping Football Matches to Vertical Format\\for Mobile Devices Using Machine Learning\thanks{Polish title: \emph{Kadrowanie Mecz\'ow Pi\l{}karskich do Formatu Pionowego na Urz\k{a}dzenia Mobilne z Wykorzystaniem Uczenia Maszynowego}.}}
 
-\author{\IEEEauthorblockN{Rados\l{}aw D\k{a}bkowski}
-\IEEEauthorblockA{Faculty of Electrical Engineering\\
-Warsaw University of Technology, Warsaw, Poland\\
-01179060@pw.edu.pl\\
-Redge Technologies, Warsaw, Poland\\
-radoslaw.dabkowski@redge.com}
-\and
-\IEEEauthorblockN{Jakub Dobrosielski}
-\and
-\IEEEauthorblockN{Adam Kwapisz}}
+% TODO before submitting: replace the @example.com placeholder emails.
+\author{\IEEEauthorblockN{Rados\l{}aw D\k{a}bkowski\IEEEauthorrefmark{1}\IEEEauthorrefmark{2}, Jakub Dobrosielski\IEEEauthorrefmark{1}, Adam Kwapisz\IEEEauthorrefmark{1}, Robert Szmur\l{}o\IEEEauthorrefmark{1}}
+\IEEEauthorblockA{\IEEEauthorrefmark{1}Faculty of Electrical Engineering, Warsaw University of Technology, Warsaw, Poland\\
+01179060@pw.edu.pl, jakub.dobrosielski@example.com,\\
+adam.kwapisz@example.com, robert.szmurlo@example.com}
+\IEEEauthorblockA{\IEEEauthorrefmark{2}Redge Technologies, Warsaw, Poland\\
+radoslaw.dabkowski@redge.com}}
 
 \maketitle
 
 \begin{abstract}
-Football is broadcast in 16:9, but many people watch it on phones held upright. We present a system that turns a football broadcast into a 9:16 video that follows the play. The system follows the ball and places the crop window so that it contains the ball and as many players as possible. It moves the window smoothly, and it looks one second ahead to prepare for long passes and shots. In order to achieve this, it uses two neural networks. One finds the ball in each frame, and the other estimates where the players are. A tracker follows the ball over time. The system is meant to run on low-end devices, so both networks are small. On SoccerNet test clips, our lightest ball network keeps the ball in the crop in $90\%$ of the frames where the ball is visible, and it needs $28$\,ms per frame on a laptop CPU. A larger network reaches $94\%$, and a fixed centre crop reaches $53\%$.
+Football is broadcast in 16:9, but many people watch it on phones held upright. We present a system that turns a football broadcast into a 9:16 video that follows the play. The system follows the ball and places the crop window so that it contains the ball and as many players as possible. It moves the window smoothly, and it looks one second ahead to prepare for long passes and shots. In order to achieve this, it uses two neural networks. One finds the ball in each frame, and the other estimates where the players are. A tracker follows the ball over time. The system is meant to run on low-end devices, so both networks are small. On test clips from SoccerNet, a public football video dataset, our lightest ball network keeps the ball in the crop in $90\%$ of the frames where the ball is visible, and it needs $28$\,ms per frame on a laptop CPU. A larger network reaches $94\%$, and a fixed centre crop reaches $53\%$.
 \end{abstract}
 
 \begin{IEEEkeywords}
-video retargeting, automatic cropping, football, ball tracking, sports video, lightweight CNN, ResNet-18, SportsMOT, SoccerNet
+video reframing, automatic cropping, football, ball tracking, sports video, lightweight CNN, ResNet-18, SportsMOT, SoccerNet
 \end{IEEEkeywords}
 
 \section{Introduction}
@@ -37,34 +39,42 @@ Football is broadcast in 16:9, whereas a large share of viewers now watch short 
 
 Manual pan and scan is exhausting, so we automate it. Our system is meant to run on low-end devices, which limits the size of the networks. We therefore tested how well small machine learning models can do this task. We study where to place the crop first from the positions of the players alone, and then we use the position of the ball, which viewers follow but which is only a few pixels wide in broadcast footage. After some amount of research we arrived at our system architecture in several steps.
 
-We started by evaluating the accuracy of neural networks that only look at the players, not the ball. One option is to use a small detector to find every player and then place the window over the largest group. Another approach is to let a network look at the whole frame and decide where to crop, without detecting each player.
+We started by evaluating the accuracy of neural networks that only look at the players, not the ball. One option is to use a small object detector, YOLO11n~\cite{yolo11}, to find every player and then place the window over the largest group. Another approach is to let a network look at the whole frame and decide where to crop, without detecting each player.
 
-For this direct network approach, we tried two kinds of output. In the first, it gives the position of the window as a single number, which worked poorly. In the second, we divide the frame into 64 narrow vertical strips, and the network estimates what share of the players is in each strip. We then place the window over the strips that hold the most players. This approach worked much better. After smoothing, it kept a similar share of players in the crop as the detector. The approach also allowed us to run a smaller network, MobileNetV4-Small, which was faster than the YOLO11n detector.
+For this direct network approach, we tried two kinds of output. In the first, it gives the position of the window as a single number, which worked poorly. In the second, we divide the frame into 64 narrow vertical strips, and the network estimates what share of the players is in each strip. We then place the window over the strips that hold the most players. This approach worked much better. After smoothing, it kept a similar share of players in the crop as the detector. The approach also allowed us to run a smaller network, MobileNetV4-Small~\cite{qin2024}, which is designed for phones and was faster than the YOLO11n detector.
 
 Players alone are not enough, because a crop of the largest group of players often misses the ball. We therefore added a ball detector. Our heatmap network found the ball more often than the other detectors that we tried, and a tracker over several candidates helped further. The largest gain came from better training data and a larger input.
 
 Finally, we improved how the window moves. We optimise the camera path over each shot, and we look ahead so that the camera can follow long passes and shots.
 
 \section{Related Work}
-\textbf{Video retargeting.} Automatic ``pan and scan'' dates back to saliency-driven retargeting of video to other aspect ratios~\cite{liu2006}. Seam carving changes the shape of a video by removing paths of pixels that matter little~\cite{rubinstein2008}. We expect that it would distort players and pitch lines, so we only crop. Another approach uses the eye movements of viewers to decide where to crop~\cite{rachavarapu2018}, but we have no such data. Google's AutoFlip is a tool that combines face and object detection with a smoothed camera path. Sports differ from generic content because which players and objects matter depends on the play, and above all on where the ball is.
+\textbf{Video reframing.} Video reframing adapts a video to a screen of a different shape, for example from 16:9 to 9:16. One way to do it is ``pan and scan'', where a smaller window moves across the picture to keep the important part in view. Liu and Gleicher automated this by finding the parts of each frame that catch the eye~\cite{liu2006}. Seam carving changes the shape of a video by removing paths of pixels that matter little~\cite{rubinstein2008}. We expect that it would distort players and pitch lines, so we only crop. Rachavarapu et al. use the eye movements of viewers to decide where to crop~\cite{rachavarapu2018}. Their method needs such recordings for every new video. The same signal could also train a network, which we leave for future work. Google's AutoFlip~\cite{autoflip} is a tool that combines face and object detection with a smoothed camera path. Sports differ from generic content because which players and objects matter depends on the play, and above all on where the ball is.
 
 \textbf{Following the play in sports video.} Several systems produce a sports video automatically by following the action. Ariki et al. pan and zoom inside the picture of a fixed high-definition camera, based on the situation in a soccer game~\cite{ariki2006}. Chen and De Vleeschouwer choose viewpoints in basketball video from several cameras for small displays~\cite{chen2010}. Pidaparthy and Elder predict where the puck is in hockey and crop a wide 4K picture around it~\cite{pidaparthy2019}. Quiroga et al. detect the players, ball and referees in the picture of one fixed camera to produce basketball broadcasts~\cite{quiroga2020}. These systems start from fixed or multiple cameras. We start from a broadcast picture that a camera operator has already framed, and we cut a narrow vertical window out of it.
 
-\textbf{Ball tracking.} Other detectors have been proposed for small and fast balls in several sports, such as the baseline of Tarashima et al.~\cite{tarashima2023}. We have not compared our ball network with it.
+\textbf{Ball tracking.} Other detectors have been proposed for several sports featuring small and fast balls, such as the baseline of Tarashima et al.~\cite{tarashima2023}. We have not compared our ball network with it.
+
+\section{Datasets Used}
+\textbf{SportsMOT.} SportsMOT~\cite{cui2023} is a multi-object tracking benchmark of 240 videos of basketball, football and volleyball, with box and identity annotations for every player. It does not label the ball. The labelled football videos in SportsMOT are 15 training and 15 validation sequences ($1280{\times}720$, 25\,fps, 450--1\,325 frames each) and the test labels not public. We train on 12 of the official training sequences, select models on the remaining 3, and evaluate on the 15 official validation sequences. At 25\,fps, neighbouring frames look almost the same and add little new information. We therefore keep only every third frame, which saves storage and computing time.
+
+\textbf{SN-Tracking-2023.} For the ball experiments we use SoccerNet SN-Tracking-2023 (called SN below), from the tracking extension~\cite{cioppa2022} of SoccerNet~\cite{giancola2018}. It has 30\,s broadcast clips ($1920{\times}1080$, 25\,fps) with box annotations of all players, referees and the ball, which is annotated in every frame in which it is visible. The official training clips are split into 51 for training and 6 for validation; the 49 official test clips are used for the reported results. Frames are downscaled to $896{\times}504$; for the same reason, every fourth frame is kept for training (9\,588 frames) and validation (1\,128), every third for testing (12\,250). The ball is annotated in $92.0\%$ of the test frames. Players are the annotated players and goalkeepers. The data are used for research only, under the SoccerNet terms.
+
+\textbf{SoccerNet\_v3\_H250.} SoccerNet\_v3\_H250~\cite{moutselos2023,moutselos2023data} (H250 below) is a set of about 20\,000 long-shot frames from 400 SoccerNet games in six European leagues, with boxes for the players and the ball.
 
 \section{Method}
 \subsection{Problem and reference crop}
-Let a frame have width $W$ and let the crop window have width $w=\tfrac{9}{16}\cdot\tfrac{9}{16}\,W\approx0.316\,W$ (a 9:16 window of full frame height). The task is to choose the horizontal window centre $c_t\in[w/2,\,W-w/2]$ for every frame $t$. Because SportsMOT has no human-operated virtual camera, we define the \emph{oracle} centre $c^\star_t$ as the centre of the window that contains the most player centres (ties are broken towards the median player position). The oracle is thus a proxy for ``keep the action in view''; it is not a human editor's choice, and it is jumpy by construction since it ignores time.
+The crop window has the full height of the frame and a 9:16 shape, so it covers only $31.6\%$ of the width. It can only move left and right, and we choose its position in every frame. We write $c_t$ for the centre of the window in frame $t$ and $W$ for the width of the frame.
+SportsMOT does not record where a human editor would place the window. We therefore compute a reference position from the player annotations and call it the \emph{oracle}. It is the window that contains the most player centres, and we write $c^\star_t$ for its centre. If several windows are equally good, we take the one closest to the median player. The oracle is a simple stand-in for ``keep the action in view'', and a human editor might choose differently. It also looks at each frame on its own, so it jumps a lot.
 
 \subsection{Models}
-\textbf{Direct models.} A backbone (ResNet-18, MobileNetV3-Large or MobileNetV4-Conv-Small, ImageNet-pretrained) processes a $252\times448$ frame. Features are reduced by a $1{\times}1$ convolution, averaged over the vertical axis to keep only horizontal structure, and passed to one of two heads:
+\textbf{Direct models.} A backbone processes a $252\times448$ frame. The backbone is ResNet-18~\cite{he2016}, MobileNetV3-Large~\cite{howard2019} or MobileNetV4-Conv-Small~\cite{qin2024} (MobileNetV4-Small below). It is pretrained on ImageNet~\cite{deng2009}, a large set of labelled photos. Features are reduced by a $1{\times}1$ convolution, averaged over the vertical axis to keep only horizontal structure, and passed to one of two heads:
 \begin{itemize}
 \item \emph{reg}: a small MLP regressing the centre $c_t/W$ (L1 loss against $c^\star_t$);
 \item \emph{hist}: a 1-D convolution producing logits of a 64-bin histogram of player $x$-positions, trained with KL divergence to the (lightly smoothed) ground-truth histogram. At inference the crop centre is the window covering the largest predicted mass, so the model reproduces the oracle rule on its own prediction.
 \end{itemize}
 A \emph{two-frame} variant feeds the frame and its difference to the frame $0.24$\,s earlier (6 input channels, extra weights initialised at zero) to expose motion.
 
-\textbf{Detector + rule.} YOLO11n~\cite{yolo11} detects players at $640$\,px width; the crop centre is the oracle rule applied to the detected player centres (confidence $\ge0.25$). We evaluate the COCO-pretrained model with the \emph{person} class (zero-shot) and a version fine-tuned on SportsMOT football.
+\textbf{Detector + rule.} YOLO11n detects players at $640$\,px width; the crop centre is the oracle rule applied to the detected player centres (confidence $\ge0.25$). We evaluate the model pretrained on COCO~\cite{lin2014}, a dataset of everyday objects, with the \emph{person} class (zero-shot) and a version fine-tuned on SportsMOT football.
 
 \textbf{Baselines.} Fixed frame centre; mean and median of the \emph{ground-truth} player positions (not available at test time, so they bound rule-based methods that use perfect detections).
 
@@ -72,9 +82,9 @@ A \emph{two-frame} variant feeds the frame and its difference to the frame $0.24
 The raw per-frame centres are post-processed per video: \emph{raw}; \emph{ema}, exponential smoothing $\hat c_t=\alpha c_t+(1-\alpha)\hat c_{t-1}$ with $\alpha=0.5$; and \emph{ema+limit}, the same with the per-sample pan step clipped to $2\%$ of the frame width. Samples are $0.12$\,s apart (8.3\,fps).
 
 \subsection{Ball detection, tracking and ball-aware policy}\label{sec:ball}
-\textbf{Ball network.} A ResNet-18 encoder~\cite{he2016} with a light decoder outputs a stride-4 heatmap of the ball position for a $504{\times}896$ frame. We train it with the CenterNet focal loss~\cite{zhou2019}~\cite{lin2017} on random crops. We keep the five strongest peaks as candidates. For comparison, we also train three variants in the style of FootAndBall~\cite{komorowski2020}, which use a softmax ball head and a player head. They use a small backbone (0.19\,M parameters), a ResNet-18, and a ResNet-18 with two input frames (v2). We also evaluate a YOLO11n that detects players and the ball.
+\textbf{Ball network.} A ResNet-18 encoder with a light decoder outputs a stride-4 heatmap of the ball position for a $504{\times}896$ frame. We train it with the focal loss~\cite{lin2017} of CenterNet~\cite{zhou2019}, a detector that marks object centres on a heatmap, on random crops. We keep the five strongest peaks as candidates. For comparison, we also train three variants in the style of FootAndBall~\cite{komorowski2020}, a small network that detects players and the ball. use a softmax ball head and a player head. They use a small backbone (0.19\,M parameters), a ResNet-18, and a ResNet-18 with two input frames (v2). We also evaluate a YOLO11n that detects players and the ball.
 
-\textbf{Tracker.} The greedy tracker picks one candidate per sample. It prefers a high score and a position close to the last one, and it holds the last position for a short time when it finds nothing. The Viterbi tracker instead keeps several candidates per sample and a \emph{miss} state. It chooses the path through time that has high scores and short jumps. It can run offline, causally or with a fixed lag. Both trackers are tuned on the validation clips. A filter removes static overlays such as logos, which are candidates that stay in one place for much of a clip.
+\textbf{Tracker.} A separate tracker then chooses one of these candidates over time. The greedy tracker picks one candidate per sample. It prefers a high score and a position close to the last one, and it holds the last position for a short time when it finds nothing. The Viterbi tracker uses the Viterbi algorithm~\cite{viterbi1967}, which finds the best path through a sequence of choices. It keeps several candidates per sample and a \emph{miss} state. It chooses the path through time that has high scores and short jumps. It can run offline, causally or with a fixed lag. Both trackers are tuned on the validation clips. A filter removes static overlays such as logos, which are candidates that stay in one place for much of a clip.
 
 \textbf{Ball-aware policy.} The crop is the window that contains the ball and covers the most predicted players. Without a ball estimate, we use the window with the most players. The oracle crop follows the same rule with the annotated ball and players.
 
@@ -82,12 +92,12 @@ The raw per-frame centres are post-processed per video: \emph{raw}; \emph{ema}, 
 We keep the architecture and change the training data, input size and augmentation:
 \begin{itemize}
 \item \emph{dense labels}: 28\,662 training frames instead of 9\,588, from the same 51 clips;
-\item \emph{pseudo-labels}~\cite{lee2013}: 5\,439 confident frames from the 36 unlabelled challenge clips, labelled by an ensemble with the offline tracker ($92.7\%$ precision on the labelled test clips);
-\item \emph{external images}: the 14\,368 training frames of SoccerNet\_v3\_H250~\cite{moutselos2023data}, from other leagues;
+\item \emph{pseudo-labels}~\cite{lee2013}: 5\,439 confident frames from the 36 clips of the SN-Tracking-2023 challenge set, which have no labels,, labelled by an ensemble with the offline tracker ($92.7\%$ precision on the labelled test clips);
+\item \emph{external images}: the 14\,368 training frames of SoccerNet\_v3\_H250, from other leagues;
 \item \emph{higher resolution}: $720{\times}1280$ input, because the ball is often only a few pixels wide;
 \item \emph{augmentation}: synthetic fog~\cite{narasimhan2002}, lighting changes, shadows, noise and camera changes (roll, zoom, tilt).
 \end{itemize}
-We also try a 3-frame input, in the spirit of TrackNet~\cite{huang2019}. Finally, we replace the encoder with MobileNetV3-Large~\cite{howard2019} or MobileNetV4-Conv-Small~\cite{qin2024}.
+We also try a 3-frame input, in the spirit of TrackNet~\cite{huang2019}, a ball detector that reads several frames at once. Finally, we replace the encoder with MobileNetV3-Large or MobileNetV4-Small.
 
 \subsection{Rendering pipeline: shots, camera path, look-ahead and zoom}\label{sec:pipeline}
 To render full clips the per-sample policy is wrapped in four offline steps.
@@ -106,15 +116,11 @@ for the policy targets $c_t$, with $w_t=1$ where the tracker has the ball and $0
 \textbf{Dynamic zoom (optional).} The window can shrink (zoom up to $1.5\times$) around the tracked ball and its three nearest players (YOLO11n boxes) when play is compact. Zoom and vertical position are smoothed with $30\times$ larger penalties than the pan, and a guard limits the zoom so that the tracked ball stays inside the window.
 
 \section{Experimental Setup}
-\textbf{Data.} SportsMOT~\cite{cui2023} is a multi-object tracking benchmark of 240 videos of basketball, football and volleyball, with box and identity annotations for every player. It does not label the ball, so the reference crop on SportsMOT is based on the player positions only. The labelled football videos in SportsMOT are 15 training and 15 validation sequences ($1280{\times}720$, 25\,fps, 450--1\,325 frames each); the test labels are not public. We train on 12 of the official training sequences, select models on the remaining 3, and report on the 15 official validation sequences, which are never used for any decision. Every third frame is kept, giving 2\,801 / 879 / 2\,994 frames (train / validation / test). The data are used under their CC BY-NC 4.0 licence for research only.
-
-\textbf{SN-Tracking-2023.} For the ball experiments we use SoccerNet SN-Tracking-2023, from the tracking extension~\cite{cioppa2022} of SoccerNet~\cite{giancola2018}. It has 30\,s broadcast clips ($1920{\times}1080$, 25\,fps) with box annotations of all players, referees and the ball, which is annotated in every frame in which it is visible. The official training clips are split into 51 for training and 6 for validation; the 49 official test clips are used for the reported results. Frames are downscaled to $896{\times}504$; every fourth frame is kept for training (9\,588 frames) and validation (1\,128), every third for testing (12\,250). The ball is annotated in $92.0\%$ of the test frames; ball-in-crop is computed on these frames, players-in-crop on all frames. Players are the annotated players and goalkeepers. The data are used for research only, under the SoccerNet terms.
-
-\textbf{Metrics.} \emph{Players in crop}: mean fraction of players whose box centre lies inside the window (higher is better; because the window covers only $31.6\%$ of the width the oracle itself cannot reach 100\%). \emph{Centre MAE}: mean $|c_t-c^\star_t|/W$. \emph{Jitter}: mean $|c_t-c_{t-1}|/W$ between consecutive samples, a proxy for visual stability. \emph{Ball in crop}: fraction of ball-visible frames in which the ball centre is inside the window. \emph{Ball recall / precision}: share of ball-visible frames (recall), respectively of frames with an estimate (precision), in which the estimated ball is within $2\%$ of the frame width ($\approx38$\,px at 1080p) of the annotated centre. We also report parameters and median single-frame latency on an NVIDIA GTX\,1650 (4\,GB, FP32) and on CPU (4 threads, 12-core laptop).
+\textbf{Metrics.} \emph{Players in crop}: mean fraction of players whose box centre lies inside the window (higher is better; because the window covers only $31.6\%$ of the width the oracle itself cannot reach 100\%). \emph{Centre MAE}: mean $|c_t-c^\star_t|/W$. \emph{Jitter}: mean $|c_t-c_{t-1}|/W$ between consecutive samples, a proxy for visual stability. \emph{Ball in crop}: fraction of ball-visible frames in which the ball centre is inside the window. We compute players in crop on all frames. \emph{Ball recall / precision}: share of ball-visible frames (recall), respectively of frames with an estimate (precision), in which the estimated ball is within $2\%$ of the frame width ($\approx38$\,px at 1080p) of the annotated centre. We also report parameters and median single-frame latency on an NVIDIA GTX\,1650 (4\,GB, FP32) and on CPU (4 threads, 12-core laptop).
 
 \textbf{Training.} AdamW~\cite{loshchilov2019} (lr $5{\cdot}10^{-4}$, weight decay $10^{-2}$, one-cycle schedule), batch 24, at most 20 epochs with early stopping on validation players-in-crop, random horizontal flips (the target is mirrored accordingly) and brightness/contrast jitter. Mixed precision was disabled because it was about four times slower on this GPU. YOLO11n is fine-tuned for at most 25\,minutes at $640$\,px. The ball network is trained for 10 epochs of 6\,000 crops (about 18 minutes), the SN-trained player model for at most 15 minutes and the 2-class YOLO11n for 35 minutes at $896$\,px. All runs are single-seed unless stated.
 
-\textbf{External test sets.} SoccerNet\_v3\_H250~\cite{moutselos2023,moutselos2023data} provides ball and player boxes for about 20\,000 long-shot frames of 400 SoccerNet games from six European leagues. To measure transfer to other broadcasts we use (i) the test split of SoccerNet\_v3\_H250~\cite{moutselos2023data} (2\,692 single images from 54 games, ball labelled in 2\,108; licence CC BY 4.0) and (ii) the Infactory Soccer Ball Tracking Dataset~\cite{infactory2026} (54 clips of consecutive frames, 7\,152 frames, ball labelled in 4\,305; Serie A, HD $720{\times}1280$ and archive SD $608{\times}720$ broadcasts, SD padded to 16:9; licence CC BY-NC 4.0). The Infactory labels were mined with a model and verified manually and contain some errors, many of its frames are close-ups, and its frame rate is not documented, so we treat every third frame as a $0.12$\,s step. Neither set is used for training or model selection (only the H250 \emph{validation} split takes part in checkpoint selection).
+\textbf{External test sets.} To measure transfer to other broadcasts we use (i) the test split of SoccerNet\_v3\_H250 (2\,692 single images from 54 games, ball labelled in 2\,108; licence CC BY 4.0) and (ii) the Infactory Soccer Ball Tracking Dataset~\cite{infactory2026} (54 clips of consecutive frames, 7\,152 frames, ball labelled in 4\,305; Serie A, HD $720{\times}1280$ and archive SD $608{\times}720$ broadcasts, SD padded to 16:9; licence CC BY-NC 4.0). The Infactory labels were mined with a model and verified manually and contain some errors, many of its frames are close-ups, and its frame rate is not documented, so we treat every third frame as a $0.12$\,s step. Neither set is used for training or model selection (only the H250 \emph{validation} split takes part in checkpoint selection).
 
 \textbf{Protocol for the improved ball networks.} One script evaluates all networks of Sec.~\ref{sec:res-ball2}. It tunes the Viterbi tracker for each network on the validation clips. Ball-in-crop uses the optimised camera path without look-ahead. This protocol differs slightly from the one of Table~\ref{tab:ball}, so the numbers of the two should not be compared. Most networks have two seeds and we report the mean. Differences below 1 to 2 points are not reliable.
 
@@ -325,32 +331,38 @@ The optional dynamic zoom ($\le1.5\times$, mean $1.13\times$) enlarged the media
 \section{Conclusion}
 Small networks can choose a good 9:16 crop from player positions, and adding the ball makes the crop follow the play. With player positions only, they keep about $52\%$ of the players in view, against $38\%$ for a fixed crop. The same method works for basketball and volleyball. For the ball, a better detector helped more than a better tracker. With more data and a larger input, the crop contains the ball in $93.8\%$ of the visible frames. Lighter encoders reduce the cost, and a one-second look-ahead helps on long passes and shots. Future work should use a human camera operator as the reference, measure the networks on phones, test real bad weather and run a user study.
 
+We find one direction especially promising: learning from where viewers look. We would record the eye movements of people who watch football and train a network to predict these points from the video. The network could then place the window in a new match without an eye tracker. It might follow what viewers care about better than our rule, which only uses the ball and the players. Recordings that we keep out of training could also serve as a reference for testing.
+
 \begin{thebibliography}{10}
+\bibitem{yolo11} G.~Jocher and J.~Qiu, ``Ultralytics YOLO11,'' 2024. [Online]. Available: \url{https://github.com/ultralytics/ultralytics}
+\bibitem{qin2024} D.~Qin \emph{et~al.}, ``MobileNetV4: Universal models for the mobile ecosystem,'' in \emph{ECCV}, 2024.
 \bibitem{liu2006} F.~Liu and M.~Gleicher, ``Video retargeting: Automating pan and scan,'' in \emph{Proc. ACM Multimedia}, 2006.
 \bibitem{rubinstein2008} M.~Rubinstein, A.~Shamir, and S.~Avidan, ``Improved seam carving for video retargeting,'' \emph{ACM Trans. Graph.}, vol.~27, no.~3, 2008.
 \bibitem{rachavarapu2018} K.~K.~Rachavarapu, M.~Kumar, V.~Gandhi, and R.~Subramanian, ``Watch to edit: Video retargeting using gaze,'' \emph{Computer Graphics Forum}, vol.~37, no.~2, pp.~205--215, 2018.
+\bibitem{autoflip} N.~Frey and Z.~Sun, ``AutoFlip: An open source framework for intelligent video reframing,'' Google Research Blog, 2020.
 \bibitem{ariki2006} Y.~Ariki, S.~Kubota, and M.~Kumano, ``Automatic production system of soccer sports video by digital camera work based on situation recognition,'' in \emph{Proc. IEEE Int. Symp. Multimedia (ISM)}, 2006.
 \bibitem{chen2010} F.~Chen and C.~De~Vleeschouwer, ``Personalized production of basketball videos from multi-sensored data under limited display resolution,'' \emph{Computer Vision and Image Understanding}, vol.~114, no.~6, pp.~667--680, 2010.
 \bibitem{pidaparthy2019} H.~Pidaparthy and J.~Elder, ``Keep your eye on the puck: Automatic hockey videography,'' in \emph{WACV}, 2019.
 \bibitem{quiroga2020} J.~Quiroga, H.~Carrillo, E.~Maldonado, J.~Ruiz, and L.~M.~Zapata, ``As seen on TV: Automatic basketball video production using Gaussian-based actionness and game states recognition,'' in \emph{CVPR Workshops}, 2020.
 \bibitem{tarashima2023} S.~Tarashima, M.~A.~Haq, Y.~Wang, and N.~Tagawa, ``Widely applicable strong baseline for sports ball detection and tracking,'' in \emph{BMVC}, 2023.
-\bibitem{yolo11} G.~Jocher and J.~Qiu, ``Ultralytics YOLO11,'' 2024. [Online]. Available: \url{https://github.com/ultralytics/ultralytics}
-\bibitem{he2016} K.~He, X.~Zhang, S.~Ren, and J.~Sun, ``Deep residual learning for image recognition,'' in \emph{CVPR}, 2016.
-\bibitem{zhou2019} X.~Zhou, D.~Wang, and P.~Kr\"ahenb\"uhl, ``Objects as points,'' arXiv:1904.07850, 2019.
-\bibitem{lin2017} T.-Y. Lin, P. Goyal, R. Girshick, K. He, and P. Doll\'ar, ``Focal loss for dense object detection,'' in \emph{ICCV}, 2017.
-\bibitem{komorowski2020} J.~Komorowski, G.~Kurzejamski, and G.~Sarwas, ``FootAndBall: Integrated player and ball detector,'' in \emph{Proc. VISAPP}, 2020.
-\bibitem{lee2013} D.-H.~Lee, ``Pseudo-label: The simple and efficient semi-supervised learning method for deep neural networks,'' in \emph{ICML Workshop on Challenges in Representation Learning}, 2013.
-\bibitem{moutselos2023data} K.~Moutselos and I.~Maglogiannis, ``SoccerNet\_v3\_H250,'' dataset, Zenodo, 2023, doi:10.5281/zenodo.7808511, licence CC BY 4.0.
-\bibitem{narasimhan2002} S.~G.~Narasimhan and S.~K.~Nayar, ``Vision and the atmosphere,'' \emph{Int. J. Computer Vision}, vol.~48, no.~3, pp.~233--254, 2002.
-\bibitem{huang2019} Y.-C. Huang \emph{et~al.}, ``TrackNet: A deep learning network for tracking high-speed and tiny objects in sports applications,'' in \emph{AVSS}, 2019.
-\bibitem{howard2019} A.~Howard \emph{et~al.}, ``Searching for MobileNetV3,'' in \emph{ICCV}, 2019.
-\bibitem{qin2024} D.~Qin \emph{et~al.}, ``MobileNetV4: Universal models for the mobile ecosystem,'' in \emph{ECCV}, 2024.
-\bibitem{grundmann2011} M.~Grundmann, V.~Kwatra, and I.~Essa, ``Auto-directed video stabilization with robust L1 optimal camera paths,'' in \emph{CVPR}, 2011.
 \bibitem{cui2023} Y.~Cui \emph{et~al.}, ``SportsMOT: A large multi-object tracking dataset in multiple sports scenes,'' in \emph{ICCV}, 2023.
 \bibitem{cioppa2022} A.~Cioppa \emph{et~al.}, ``SoccerNet-Tracking: Multiple object tracking dataset and benchmark in soccer videos,'' in \emph{CVPR Workshops}, 2022.
 \bibitem{giancola2018} S.~Giancola, M.~Amine, T.~Dghaily, and B.~Ghanem, ``SoccerNet: A scalable dataset for action spotting in soccer videos,'' in \emph{CVPR Workshops}, 2018.
-\bibitem{loshchilov2019} I.~Loshchilov and F.~Hutter, ``Decoupled weight decay regularization,'' in \emph{ICLR}, 2019.
 \bibitem{moutselos2023} K.~Moutselos and I.~Maglogiannis, ``Setting a baseline for long-shot real-time player and ball detection in soccer videos,'' in \emph{Proc. 14th Int. Conf. on Information, Intelligence, Systems and Applications (IISA)}, 2023, arXiv:2311.06892.
+\bibitem{moutselos2023data} K.~Moutselos and I.~Maglogiannis, ``SoccerNet\_v3\_H250,'' dataset, Zenodo, 2023, doi:10.5281/zenodo.7808511, licence CC BY 4.0.
+\bibitem{he2016} K.~He, X.~Zhang, S.~Ren, and J.~Sun, ``Deep residual learning for image recognition,'' in \emph{CVPR}, 2016.
+\bibitem{howard2019} A.~Howard \emph{et~al.}, ``Searching for MobileNetV3,'' in \emph{ICCV}, 2019.
+\bibitem{deng2009} J.~Deng, W.~Dong, R.~Socher, L.-J.~Li, K.~Li, and L.~Fei-Fei, ``ImageNet: A large-scale hierarchical image database,'' in \emph{CVPR}, 2009.
+\bibitem{lin2014} T.-Y.~Lin \emph{et~al.}, ``Microsoft COCO: Common objects in context,'' in \emph{ECCV}, 2014.
+\bibitem{lin2017} T.-Y. Lin, P. Goyal, R. Girshick, K. He, and P. Doll\'ar, ``Focal loss for dense object detection,'' in \emph{ICCV}, 2017.
+\bibitem{zhou2019} X.~Zhou, D.~Wang, and P.~Kr\"ahenb\"uhl, ``Objects as points,'' arXiv:1904.07850, 2019.
+\bibitem{komorowski2020} J.~Komorowski, G.~Kurzejamski, and G.~Sarwas, ``FootAndBall: Integrated player and ball detector,'' in \emph{Proc. VISAPP}, 2020.
+\bibitem{viterbi1967} A.~J.~Viterbi, ``Error bounds for convolutional codes and an asymptotically optimum decoding algorithm,'' \emph{IEEE Trans. Inf. Theory}, vol.~13, no.~2, pp.~260--269, 1967.
+\bibitem{lee2013} D.-H.~Lee, ``Pseudo-label: The simple and efficient semi-supervised learning method for deep neural networks,'' in \emph{ICML Workshop on Challenges in Representation Learning}, 2013.
+\bibitem{narasimhan2002} S.~G.~Narasimhan and S.~K.~Nayar, ``Vision and the atmosphere,'' \emph{Int. J. Computer Vision}, vol.~48, no.~3, pp.~233--254, 2002.
+\bibitem{huang2019} Y.-C. Huang \emph{et~al.}, ``TrackNet: A deep learning network for tracking high-speed and tiny objects in sports applications,'' in \emph{AVSS}, 2019.
+\bibitem{grundmann2011} M.~Grundmann, V.~Kwatra, and I.~Essa, ``Auto-directed video stabilization with robust L1 optimal camera paths,'' in \emph{CVPR}, 2011.
+\bibitem{loshchilov2019} I.~Loshchilov and F.~Hutter, ``Decoupled weight decay regularization,'' in \emph{ICLR}, 2019.
 \bibitem{infactory2026} V.~Constantinou, M.~Iranmanesh, and J.~Kanalakis, ``Soccer ball tracking dataset,'' Infactory, 2026, licence CC BY-NC 4.0. [Online]. Available: \url{https://huggingface.co/datasets/infactory-ai/ball-tracking}
 \bibitem{zhang2022} Y.~Zhang \emph{et~al.}, ``ByteTrack: Multi-object tracking by associating every detection box,'' in \emph{ECCV}, 2022.
 \bibitem{tian2025} Y.~Tian, Q.~Ye, and D.~Doermann, ``YOLOv12: Attention-centric real-time object detectors,'' arXiv:2502.12524, 2025.
