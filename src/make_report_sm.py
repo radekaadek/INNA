@@ -45,15 +45,31 @@ def table(ev):
 
 
 def fig_tradeoff(ev):
-    fig, ax = plt.subplots(figsize=(3.4, 2.4))
+    """Every point is named on the plot; the three seeds of ResNet-18 hist share one name."""
+    blue, orange, green = "#0072B2", "#D55E00", "#009E73"
+    sty = {"MobileNetV4-S hist": ("MobileNetV4-S", blue, "o", (8.6, 47.1), "left"), "MobileNetV3 hist": ("MobileNetV3-L", blue, "o", (13.9, 47.95), "right"),
+           "ResNet-18 hist": ("ResNet-18 (3 seeds)", blue, "o", (42, 46.3), "center"), "ResNet-18 hist (seed 1)": (None, blue, "o", None, None),
+           "ResNet-18 hist (seed 2)": (None, blue, "o", None, None), "ResNet-18 hist, 2-frame": ("ResNet-18, 2 frames", blue, "o", (34.4, 49.4), "center"),
+           "YOLO11n (fine-tuned) + rule": ("YOLO11n, fine-tuned", orange, "s", (19.3, 45.7), "right"),
+           "YOLO11n (COCO, zero-shot) + rule": ("YOLO11n, not fine-tuned", orange, "s", (19.8, 44.6), "right"),
+           "ResNet-18 reg": ("ResNet-18", green, "^", (35.5, 42.45), "left")}
+    fig, ax = plt.subplots(figsize=(3.4, 2.9)); fs = 7
     for k, v in ev["models"].items():
-        ax.scatter(v["cpu_ms"], 100 * v["scores"]["ema_lim"]["players_in_crop"], s=18)
-        ax.annotate(NAMES.get(k, k).replace(" + rule", "").replace(", 2-frame", " 2f"), (v["cpu_ms"], 100 * v["scores"]["ema_lim"]["players_in_crop"]),
-                    fontsize=5.5, xytext=(3, 2), textcoords="offset points")
-    for k, ls in (("oracle", "--"), ("center", ":")):
-        ax.axhline(100 * ev["baselines"][k]["scores"]["ema_lim"]["players_in_crop"], ls=ls, c="gray", lw=0.8)
-    ax.set_xscale("log"); ax.set_xlabel("CPU latency per frame [ms] (4 threads)"); ax.set_ylabel("Players in crop [%]")
-    fig.tight_layout(); fig.savefig(PAPER / "figs" / "tradeoff.pdf"); plt.close(fig)
+        txt, c, m, pos, ha = sty[NAMES.get(k, k)]; p = (v["cpu_ms"], 100 * v["scores"]["ema_lim"]["players_in_crop"])
+        ax.scatter(*p, c=c, marker=m, s=24, ec="white", lw=0.4, zorder=3)
+        if txt:
+            lead = dict(arrowstyle="-", color="0.6", lw=0.6, shrinkA=0, shrinkB=3, relpos=(0.5, 0) if "2 frames" in txt else (1, 0.5)) if "YOLO" in txt or "2 frames" in txt else None
+            ax.annotate(txt, p, xytext=pos, fontsize=fs, ha=ha, va="center", arrowprops=lead)
+    for k, ls, txt in (("oracle", "--", "Oracle, smoothed"), ("center", ":", "Fixed centre")):
+        y = 100 * ev["baselines"][k]["scores"]["ema_lim"]["players_in_crop"]
+        ax.axhline(y, ls=ls, c="0.5", lw=0.8); ax.text(6.3, y + 0.25, txt, fontsize=fs, color="0.3", va="bottom")
+    for c, m, n in ((blue, "o", "64 strips"), (green, "^", "single number"), (orange, "s", "player detector")):
+        ax.scatter([], [], c=c, marker=m, s=24, label=n)
+    ax.set_xscale("log"); ax.set_xlim(6, 68); ax.set_ylim(37, 50.5)
+    ax.set_xticks([8, 10, 15, 20, 30, 50], ["8", "10", "15", "20", "30", "50"]); ax.minorticks_off()
+    ax.set_xlabel("CPU time per frame [ms] (4 threads, log scale)"); ax.set_ylabel("Players in crop [%]")
+    fig.legend(*ax.get_legend_handles_labels(), fontsize=fs, frameon=False, loc="upper center", ncol=3, handletextpad=0.3, columnspacing=1.2, borderaxespad=0.1)
+    fig.tight_layout(rect=(0, 0, 1, 0.94)); fig.savefig(PAPER / "figs" / "tradeoff.pdf"); plt.close(fig)
 
 
 def best_model(ev):

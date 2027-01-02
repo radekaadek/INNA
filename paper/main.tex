@@ -16,13 +16,29 @@
 
 \title{Cropping Football Matches to Vertical Format\\for Mobile Devices Using Machine Learning\thanks{Polish title: \emph{Kadrowanie Mecz\'ow Pi\l{}karskich do Formatu Pionowego na Urz\k{a}dzenia Mobilne z Wykorzystaniem Uczenia Maszynowego}.}}
 
-% TODO before submitting: replace the @example.com placeholder emails.
-\author{\IEEEauthorblockN{Rados\l{}aw D\k{a}bkowski\IEEEauthorrefmark{1}\IEEEauthorrefmark{2}, Jakub Dobrosielski\IEEEauthorrefmark{1}, Adam Kwapisz\IEEEauthorrefmark{1}, Robert Szmur\l{}o\IEEEauthorrefmark{1}}
-\IEEEauthorblockA{\IEEEauthorrefmark{1}Faculty of Electrical Engineering, Warsaw University of Technology, Warsaw, Poland\\
-01179060@pw.edu.pl, jakub.dobrosielski@example.com,\\
-adam.kwapisz@example.com, robert.szmurlo@example.com}
-\IEEEauthorblockA{\IEEEauthorrefmark{2}Redge Technologies, Warsaw, Poland\\
-radoslaw.dabkowski@redge.com}}
+\author{\IEEEauthorblockN{Rados\l{}aw D\k{a}bkowski}
+\IEEEauthorblockA{\footnotesize Faculty of Electrical Engineering\\
+\footnotesize Warsaw University of Technology\\
+\footnotesize Warsaw, Poland\\
+\footnotesize radoslaw.dabkowski.stud@pw.edu.pl}
+\and
+\IEEEauthorblockN{Jakub Dobrosielski}
+\IEEEauthorblockA{\footnotesize Faculty of Electrical Engineering\\
+\footnotesize Warsaw University of Technology\\
+\footnotesize Warsaw, Poland\\
+\footnotesize jakub.dobrosielski3.stud@pw.edu.pl}
+\and
+\IEEEauthorblockN{Adam Kwapisz}
+\IEEEauthorblockA{\footnotesize Faculty of Electrical Engineering\\
+\footnotesize Warsaw University of Technology\\
+\footnotesize Warsaw, Poland\\
+\footnotesize adam.kwapisz.stud@pw.edu.pl}
+\and
+\IEEEauthorblockN{Robert Szmur\l{}o}
+\IEEEauthorblockA{\footnotesize Faculty of Electrical Engineering\\
+\footnotesize Warsaw University of Technology\\
+\footnotesize Warsaw, Poland\\
+\footnotesize robert.szmurlo@pw.edu.pl}}
 
 \maketitle
 
@@ -82,7 +98,7 @@ A \emph{two-frame} variant feeds the frame and its difference to the frame $0.24
 The raw per-frame centres are post-processed per video: \emph{raw}; \emph{ema}, exponential smoothing $\hat c_t=\alpha c_t+(1-\alpha)\hat c_{t-1}$ with $\alpha=0.5$; and \emph{ema+limit}, the same with the per-sample pan step clipped to $2\%$ of the frame width. Samples are $0.12$\,s apart (8.3\,fps).
 
 \subsection{Ball detection, tracking and ball-aware policy}\label{sec:ball}
-\textbf{Ball network.} A ResNet-18 encoder with a light decoder outputs a stride-4 heatmap of the ball position for a $504{\times}896$ frame. We train it with the focal loss~\cite{lin2017} of CenterNet~\cite{zhou2019}, a detector that marks object centres on a heatmap, on random crops. We keep the five strongest peaks as candidates. For comparison, we also train three variants in the style of FootAndBall~\cite{komorowski2020}, a small network that detects players and the ball. use a softmax ball head and a player head. They use a small backbone (0.19\,M parameters), a ResNet-18, and a ResNet-18 with two input frames (v2). We also evaluate a YOLO11n that detects players and the ball.
+\textbf{Ball network.} A ResNet-18 encoder with a light decoder outputs a stride-4 heatmap of the ball position for a $504{\times}896$ frame. We train it with the focal loss~\cite{lin2017} of CenterNet~\cite{zhou2019}, a detector that marks object centres on a heatmap, on random crops. We keep the five strongest peaks as candidates. For comparison, we also train three variants in the style of FootAndBall~\cite{komorowski2020}, a small network that detects players and the ball. All three have a softmax ball head and a player head. They use a small backbone (0.19\,M parameters), a ResNet-18, and a ResNet-18 with two input frames (v2). We also evaluate a YOLO11n that detects players and the ball.
 
 \textbf{Tracker.} A separate tracker then chooses one of these candidates over time. The greedy tracker picks one candidate per sample. It prefers a high score and a position close to the last one, and it holds the last position for a short time when it finds nothing. The Viterbi tracker uses the Viterbi algorithm~\cite{viterbi1967}, which finds the best path through a sequence of choices. It keeps several candidates per sample and a \emph{miss} state. It chooses the path through time that has high scores and short jumps. It can run offline, causally or with a fixed lag. Both trackers are tuned on the validation clips. A filter removes static overlays such as logos, which are candidates that stay in one place for much of a clip.
 
@@ -92,7 +108,7 @@ The raw per-frame centres are post-processed per video: \emph{raw}; \emph{ema}, 
 We keep the architecture and change the training data, input size and augmentation:
 \begin{itemize}
 \item \emph{dense labels}: 28\,662 training frames instead of 9\,588, from the same 51 clips;
-\item \emph{pseudo-labels}~\cite{lee2013}: 5\,439 confident frames from the 36 clips of the SN-Tracking-2023 challenge set, which have no labels,, labelled by an ensemble with the offline tracker ($92.7\%$ precision on the labelled test clips);
+\item \emph{pseudo-labels}~\cite{lee2013}: 5\,439 confident frames from the 36 clips of the SN-Tracking-2023 challenge set, which have no labels, labelled by an ensemble with the offline tracker ($92.7\%$ precision on the labelled test clips);
 \item \emph{external images}: the 14\,368 training frames of SoccerNet\_v3\_H250, from other leagues;
 \item \emph{higher resolution}: $720{\times}1280$ input, because the ball is often only a few pixels wide;
 \item \emph{augmentation}: synthetic fog~\cite{narasimhan2002}, lighting changes, shadows, noise and camera changes (roll, zoom, tilt).
@@ -172,7 +188,7 @@ Fig.~\ref{fig:tradeoff} plots smoothed coverage against CPU latency. All direct 
 \begin{figure}[t]
 \centering
 \includegraphics[width=\columnwidth]{figs/tradeoff.pdf}
-\caption{Smoothed players in crop versus CPU latency (dashed: smoothed oracle, dotted: fixed centre).}
+\caption{Players in crop after smoothing versus CPU time. Colour and shape show how the window is found: from the 64-strip histogram (\emph{hist}), from a single predicted position (\emph{reg}) or from detected players (YOLO11n + rule).}
 \label{fig:tradeoff}
 \end{figure}
 
@@ -237,7 +253,7 @@ Policy & \multicolumn{2}{c}{Ball in crop [\%]} & \multicolumn{2}{c}{Players in c
 \begin{figure}[t]
 \centering
 \includegraphics[width=\columnwidth]{figs/sn_scatter.pdf}
-\caption{Ball in crop versus players in crop (smoothed) on SN-Tracking-2023 for the ground-truth baselines and all evaluated systems.}
+\caption{Ball in crop versus players in crop (smoothed) on SN-Tracking-2023. Each coloured point is one system: colour and shape show the ball detector, and the bold text next to a group shows what the window follows. Hollow points use the ball without the tracker. Grey diamonds are reference crops; all except the fixed centre use the annotations (``true ball'' is the annotated ball).}
 \label{fig:sn}
 \end{figure}
 

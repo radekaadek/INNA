@@ -17,18 +17,34 @@
 
 \title{Cropping Football Matches to Vertical Format\\for Mobile Devices Using Machine Learning\thanks{Polish title: \emph{Kadrowanie Mecz\'ow Pi\l{}karskich do Formatu Pionowego na Urz\k{a}dzenia Mobilne z Wykorzystaniem Uczenia Maszynowego}.}}
 
-% TODO before submitting: replace the @example.com placeholder emails.
-\author{\IEEEauthorblockN{Rados\l{}aw D\k{a}bkowski\IEEEauthorrefmark{1}\IEEEauthorrefmark{2}, Jakub Dobrosielski\IEEEauthorrefmark{1}, Adam Kwapisz\IEEEauthorrefmark{1}, Robert Szmur\l{}o\IEEEauthorrefmark{1}}
-\IEEEauthorblockA{\IEEEauthorrefmark{1}Faculty of Electrical Engineering, Warsaw University of Technology, Warsaw, Poland\\
-01179060@pw.edu.pl, jakub.dobrosielski@example.com,\\
-adam.kwapisz@example.com, robert.szmurlo@example.com}
-\IEEEauthorblockA{\IEEEauthorrefmark{2}Redge Technologies, Warsaw, Poland\\
-radoslaw.dabkowski@redge.com}}
+\author{\IEEEauthorblockN{Rados\l{}aw D\k{a}bkowski}
+\IEEEauthorblockA{\footnotesize Faculty of Electrical Engineering\\
+\footnotesize Warsaw University of Technology\\
+\footnotesize Warsaw, Poland\\
+\footnotesize radoslaw.dabkowski.stud@pw.edu.pl}
+\and
+\IEEEauthorblockN{Jakub Dobrosielski}
+\IEEEauthorblockA{\footnotesize Faculty of Electrical Engineering\\
+\footnotesize Warsaw University of Technology\\
+\footnotesize Warsaw, Poland\\
+\footnotesize jakub.dobrosielski3.stud@pw.edu.pl}
+\and
+\IEEEauthorblockN{Adam Kwapisz}
+\IEEEauthorblockA{\footnotesize Faculty of Electrical Engineering\\
+\footnotesize Warsaw University of Technology\\
+\footnotesize Warsaw, Poland\\
+\footnotesize adam.kwapisz.stud@pw.edu.pl}
+\and
+\IEEEauthorblockN{Robert Szmur\l{}o}
+\IEEEauthorblockA{\footnotesize Faculty of Electrical Engineering\\
+\footnotesize Warsaw University of Technology\\
+\footnotesize Warsaw, Poland\\
+\footnotesize robert.szmurlo@pw.edu.pl}}
 
 \maketitle
 
 \begin{abstract}
-Football is broadcast in 16:9, but many people watch it on phones held upright. We present a system that turns a football broadcast into a 9:16 video that follows the play. The system follows the ball and places the crop window so that it contains the ball and as many players as possible. It moves the window smoothly, and it looks one second ahead to prepare for long passes and shots. It uses two neural networks. One finds the ball in each frame, and the other estimates where the players are. The system is meant to run on low-end devices, so the networks are small. On test clips from SoccerNet, a public football video dataset, our lightest ball network keeps the ball in the crop in $90\%$ of the frames where the ball is visible, and it needs $28$\,ms per frame on a laptop CPU. A larger network reaches $94\%$, and a fixed centre crop reaches $53\%$.
+Football is broadcast in 16:9, yet many fans watch the game with their mobile phone held upright. This paper presents a solution that converts a football broadcast into a 9:16 video that follows the play. Our method finds the position of the ball and places the crop window so that the ball and as many players as possible are inside. The window moves smoothly, and the system looks one second ahead to prepare for long passes and shots. It uses two neural networks. The first one detects the ball in each frame, while the second estimates where the players are. The system is designed for low-end devices, thus the networks are lightweight. On test clips from SoccerNet, a publicly available football video dataset, our lightest ball network keeps the ball in the crop in $90\%$ of the frames where the ball is visible, and it needs $28$\,ms per frame on a laptop CPU. A larger network reaches $94\%$, while a fixed centre crop reaches only $53\%$.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -39,7 +55,7 @@ video reframing, automatic cropping, football, ball tracking, lightweight CNN
 A 16:9 picture shown on an upright phone leaves most of the screen empty, and the players become very small. A 9:16 crop fills the screen, but the crop window has to follow the play, and it has to move smoothly. Moving the window by hand is slow, so we automate it. Our system is meant to run on low-end devices, so we tested systems that require low amount of compute.
 
 \section{Related Work}
-Video reframing adapts a video to a screen of a different shape, for example from 16:9 to 9:16. One technique to do so is ``pan and scan'', where a smaller window moves across the picture to keep the important part in view. Liu and Gleicher automated this by finding the parts of each frame that catch the eye~\cite{liu2006}. Seam carving removes paths of pixels that matter little~\cite{rubinstein2008}, but it would distort players and pitch lines. Rachavarapu et al. use the eye movements of viewers to decide where to crop~\cite{rachavarapu2018}. Their method needs such recordings for every new video. The same signal could also train a network, which we leave for future work. Google's AutoFlip~\cite{autoflip} combines face and object detection with a smoothed camera path. In sports, what matters depends on the play, and above all on the ball. Other systems produce sports video from fixed or multiple cameras in football~\cite{ariki2006}, basketball~\cite{chen2010,quiroga2020} and hockey~\cite{pidaparthy2019}. We start from a broadcast picture that a camera operator has already framed. Special detectors exist for small and fast balls in sports~\cite{tarashima2023}, but we have not compared our ball network with them.
+Video reframing converts a video to a different aspect ratio. One way to achieve this is the ``pan and scan'' technique, which shifts a smaller window across the picture to keep the important part in view. Liu and Gleicher automated this task by identifying the areas of each frame that attract visual attention~\cite{liu2006}. Seam carving removes pixel paths that have little significance~\cite{rubinstein2008}; however, it would distort the players and the pitch lines. Rachavarapu et al. determine the crop from the eye movements of viewers~\cite{rachavarapu2018}. Their method requires such recordings for every new video. The same eye-tracking data could also be used to train a neural network, which we leave for future work. Google's AutoFlip~\cite{autoflip} combines face and object detection with a smooth camera path. In sports video, the most important part of the picture depends on how the play develops, and above all on the location of the ball. Other systems generate sports video from fixed or multiple cameras in football~\cite{ariki2006}, basketball~\cite{chen2010,quiroga2020} and hockey~\cite{pidaparthy2019}. We start from a broadcast picture that a camera operator has already framed. There are specialised detectors for small and fast balls in sports~\cite{tarashima2023}, yet we have not compared our ball network with them.
 
 \begin{figure*}[t]
 \centering
@@ -49,27 +65,27 @@ Video reframing adapts a video to a screen of a different shape, for example fro
 \end{figure*}
 
 \section{Data and Metrics}
-\textbf{SportsMOT}~\cite{cui2023} is a tracking dataset with a box around every player, but without ball labels. We use its football videos: 12 for training, 3 for model selection and 15 for testing.
-\textbf{SN-Tracking-2023} (SN)~\cite{cioppa2022}, part of SoccerNet~\cite{giancola2018}, has 30\,s broadcast clips with boxes for the players and the ball. We use 51 clips for training, 6 for validation and 49 for testing.
-\textbf{SoccerNet\_v3\_H250} (H250)~\cite{moutselos2023,moutselos2023data} has single frames from six European leagues.
-Frames that follow each other look almost the same, so we keep every third or fourth frame.
+\textbf{SportsMOT}~\cite{cui2023} has bounding boxes around all the players, but it does not have ball labels. We use its football videos: 12 for training, 3 for model selection and 15 for testing.
+\textbf{SN-Tracking-2023} (SN)~\cite{cioppa2022}, which belongs to SoccerNet~\cite{giancola2018}, consists of 30-second broadcast clips with boxes around the players and the ball. We use 51 clips for training, 6 for validation and 49 for testing.
+\textbf{SoccerNet\_v3\_H250} (H250)~\cite{moutselos2023,moutselos2023data} consists of individual frames from six European leagues.
+Subsequent video frames are very similar, so we take every third or fourth one.
 
-Neither SportsMOT nor SN records where a human editor would place the window. We therefore compute a reference window from the annotations, which we call the \emph{oracle}. On SportsMOT it is the window that contains the most players. On SN it also has to contain the ball. We report \emph{ball in crop}, the share of frames with a visible ball in which the window contains it, and \emph{players in crop}, the mean share of players inside the window. The window covers only $31.6\%$ of the frame width, so it cannot always contain all players.
+Neither SportsMOT nor SN shows where a human editor would place the window. Therefore, we calculate a reference window from the annotations, called the \emph{oracle}. In SportsMOT, it is the window with the maximum number of players. In SN, the window also has to include the ball. We measure \emph{ball in crop}, the percentage of frames with a visible ball in which the window contains it, and \emph{players in crop}, the average proportion of players inside the window. The window covers only $31.6\%$ of the frame width, so it cannot always contain all players.
 
 \section{Method}
 \subsection{Player detection}
-Our system divides frames into 64 vertical strips and estimates what share of the players is in each strip. We then place the window over the strips that hold the most players. A neural network processes a $252\times448$ frame, and a small 1-D convolution produces the 64 player density values.
+Our approach divides the frames into 64 vertical strips and predicts what share of the players is in each strip. Then we put the window over the strips that hold the most players. The neural network processes a $252\times448$ frame, and a small 1-D convolution gives the player density in the 64 strips.
 
 \subsection{Ball tracker}
-We use a ResNet-18~\cite{he2016} encoder with a light decoder that outputs a heatmap of the ball position. We train it with a focal loss~\cite{lin2017,zhou2019} and keep its five strongest peaks as candidates. A separate tracker then chooses one of these candidates over time. It uses the Viterbi algorithm~\cite{viterbi1967} to find the path with high scores and short jumps. The tracker can also report that no ball is visible.
+A ResNet-18~\cite{he2016} encoder with a light decoder predicts a heatmap of the ball position. It is trained with a focal loss~\cite{lin2017,zhou2019}, and we use the five strongest peaks as candidates. Then a separate tracker selects one of the candidates over time. It uses the Viterbi algorithm~\cite{viterbi1967} to find the path with high scores and short jumps. The tracker can also report that no ball is visible.
 
-The network takes in images of a large $720\times1280$ size, because the ball is often only a few pixels wide. We train it on SN frames, on unlabelled clips with pseudo-labels~\cite{lee2013} and on H250 images. We also add images with synthetic fog, lighting changes, noise and camera changes. To save time on a CPU, we tested a smaller $504\times896$ input and two lighter encoders, MobileNetV3-Large~\cite{howard2019} and MobileNetV4-Conv-Small~\cite{qin2024} (MobileNetV4-Small below).
+The network uses large $720\times1280$ images as input, since the ball is often only a few pixels wide. We train it on SN frames, unlabelled clips with pseudo-labels~\cite{lee2013} and H250 images. We also add images with artificial fog, lighting changes, noise and camera changes. To save computation time on a CPU, we tried a smaller $504\times896$ input and two lighter encoders, MobileNetV3-Large~\cite{howard2019} and MobileNetV4-Conv-Small~\cite{qin2024} (MobileNetV4-Small below).
 
 \subsection{Training}
-We start all networks from weights that were pretrained on ImageNet~\cite{deng2009}. For the player network, we train for at most 20 epochs, which are full passes over the training data. We stop when the number of players in crop on the validation videos no longer improves. For the ball network, an epoch is 6\,000 random crops of training frames, and we train it for 30 epochs. After training, we also tune the tracker once. We try all combinations of its settings on the validation clips and keep the one that finds the ball most often and keeps it in the crop.
+All networks start from weights pretrained on ImageNet~\cite{deng2009}. We train the player network for up to 20 epochs, where an epoch is a full pass over the training set. We stop once the \emph{players in crop} score on the validation videos no longer improves. For the ball network, an epoch is 6\,000 random crops of the training frames, and we train for 30 epochs. Finally, we tune the tracker once by trying all combinations of its settings on the validation clips and keeping the one that finds the ball and keeps it in the crop most often.
 
 \subsection{Crop window}
-In each frame, we choose the window that contains the estimated ball and covers the largest number of predicted players. Without a ball estimate, we use the window with the most players. Then, during post-processing, we optimise the camera path of each shot. Grundmann et al. used such a method to stabilise shaky video~\cite{grundmann2011}. The final window locations $x_1,\dots,x_N$ of a shot with $N$ frames are
+For each frame, we select the window that contains the estimated ball and has the most predicted players in it. If no ball estimate is available, we pick the window with the most players. We then optimise the camera path of each shot in post-processing. Grundmann et al. used a similar method to stabilise jittery video~\cite{grundmann2011}. The final window locations $x_1,\dots,x_N$ for a shot with $N$ frames are
 \begin{equation*}
 \begin{aligned}
 \rlap{$\displaystyle(x_1,\dots,x_N)=\mathop{\arg\min}_{x_1,\dots,x_N}\,\Bigl[$}\phantom{{}+{}}\\
@@ -78,15 +94,15 @@ In each frame, we choose the window that contains the estimated ball and covers 
 {}+{} & \textstyle\lambda_2\sum_t (x_{t+1}-2x_t+x_{t-1})^2 \,\Bigr] && \text{(acceleration)}
 \end{aligned}
 \end{equation*}
-Here $t$ is the number of a frame, and each sum runs over the frames of the shot. The value $c_t$ is the window centre that we chose for frame $t$, and $x_t$ is the final centre after the optimisation. The weight $w_t$ equals 1 when the tracker sees the ball and 0.5 when it does not. The numbers $\lambda_1=1$ and $\lambda_2=30$ set how strongly we penalise speed and acceleration. The sum only contains squares, so we find the exact minimum by solving a system of linear equations with the conjugate gradient method.
+Here $t$ is the number of the frame, and the sums are taken over all frames in the shot. The value $c_t$ is the window centre that we have chosen for frame $t$, and $x_t$ is the optimised centre. If the tracker sees the ball, $w_t=1$; otherwise, $w_t=0.5$. The constants $\lambda_1=1$ and $\lambda_2=30$ determine the penalty on speed and acceleration. As all the terms in the sum are squares, we can find the exact minimum by solving a system of linear equations with the conjugate gradient method.
 
-A shot cut is a switch from one camera to another. Cuts have to be detected, because the old position of the window and of the ball says nothing about the new picture when the cut occurs. At a cut, tracking and smoothing therefore start again, and the window jumps straight to its new position.
+A shot cut is a change from one camera to another. Cuts have to be detected, since the old position of the window and of the ball gives no information about the new picture. At a cut, tracking and smoothing start again, and the window jumps directly to its new position.
 
-To find shot cuts, each processed frame $t$ is compared with the one before it, $t-1$. The time between them is fixed at about $0.12$\,s for any frame rate. For this comparison, two small copies of each original frame are made, a grey one and a colour one.
+To determine whether there is a shot cut, each processed frame $t$ is compared with the previous one, $t-1$. The interval between them is about $0.12$\,s, regardless of the frame rate. For this comparison, two small copies of each original frame are created, a grey one and a colour one.
 
-The grey copy has $64\times36$ pixels with values from 0 to 1. The grey difference $g$ is the mean absolute difference between the pixels of the grey copies of the two frames.
+The grey copy has $64\times36$ pixels with values from 0 to 1. The grey difference $g$ is the average absolute difference between the pixels of the grey copies of the two frames.
 
-The colour copy has $128\times72$ pixels. These pixels are sorted into 128 groups, made from 16 ranges of hue and 8 ranges of saturation. To calculate the colour difference $d$, let $h_t(k)$ be the share of the pixels of frame $t$ that fall into group $k$. Then
+The colour copy has $128\times72$ pixels, which are sorted into 128 groups according to 16 hue intervals and 8 saturation intervals. To calculate the colour difference $d$, let $h_t(k)$ be the share of the pixels of frame $t$ that fall into group $k$. Then
 \begin{equation*}
 d=\frac{1}{2}\sum_{k=1}^{128}\bigl|h_t(k)-h_{t-1}(k)\bigr|.
 \end{equation*}
@@ -96,14 +112,14 @@ The crop window also looks up to 1\,s ahead. Among the windows that contain the 
 
 \section{Results}
 \subsection{Players only}
-On the SportsMOT test videos, the network with the 64 strips keeps $51.8\%$ of the players in the crop. A network that predicts the window position as a single number keeps only $42.8\%$, and a fixed centre crop keeps $38.2\%$. A small object detector, YOLO11n~\cite{yolo11}, fine-tuned on this data, keeps $53.7\%$. After smoothing, both approaches keep $47.2\%$. As the player network, MobileNetV4-Small reaches almost the same result as ResNet-18 ($51.1\%$) and needs 8\,ms per frame on a CPU, against 22\,ms for YOLO11n. Fig.~\ref{fig:qual} shows examples.
+On the SportsMOT test videos, the network with 64 strips kept $51.8\%$ of the players in the crop. A network that predicts the window position as one number kept only $42.8\%$, and a fixed centre crop kept $38.2\%$. YOLO11n~\cite{yolo11}, a small object detector that we fine-tuned on this data, kept $53.7\%$. After smoothing, the 64-strip network kept $47.9\%$ and YOLO11n $47.2\%$. With MobileNetV4-Small, the player network achieved almost the same result ($51.1\%$) as with ResNet-18, but took only 8\,ms per frame on a CPU, compared to 22\,ms for YOLO11n. Fig.~\ref{fig:qual} shows examples.
 
-After smoothing, the camera is much calmer. The mean step between two frames drops from $4$--$6\%$ of the frame width to $1.3\%$, and the networks lose about 4 points of players in crop. The oracle loses more, from $56.1\%$ to $48.4\%$, when we smooth it in the same way.
+The camera is much calmer after smoothing. The mean step between two frames is down from $4$--$6\%$ of the frame width to $1.3\%$, while the networks lose about 4 points of players in crop. The oracle loses more, from $56.1\%$ to $48.4\%$, when we smooth it in the same way.
 
 The small networks and the detector keep a similar share of players, but their CPU times differ by a factor of four.
 
 \subsection{Adding the ball}
-Table~\ref{tab:sn} compares ways to place the window on the SN test clips. The window with the most players often misses the ball. A window centred on the tracked ball contains few players. Using both keeps the ball and recovers most of the players. A pipeline based on YOLO11n covers more players but loses the ball more often.
+Table~\ref{tab:sn} compares approaches for placing the window on the SN test clips. The window with the most players often misses the ball. A window centred on the tracked ball does not include many players. Using both keeps the ball and recovers most of the players. The pipeline with YOLO11n captures more players but loses the ball more often.
 
 \begin{table}[t]
 \centering
@@ -126,7 +142,7 @@ Oracle & 100.0 & 98.3 & 48.5 & 44.4\\
 \end{tabular}
 \end{table}
 
-Table~\ref{tab:ball} compares ball detectors that we trained on SN frames only. Our heatmap network finds more balls than a YOLO11n that detects players and the ball, and more than the networks in the style of FootAndBall~\cite{komorowski2020}. The Viterbi tracker raises the recall of our network by about 4 points, to $81.5\%$.
+Table~\ref{tab:ball} presents ball detectors trained only on SN frames. Our heatmap network detects more balls than a YOLO11n that detects players and the ball, and more than the networks in the style of FootAndBall~\cite{komorowski2020}. The Viterbi tracker increases the recall of our network by about 4 points, to $81.5\%$.
 
 \begin{table}[t]
 \centering
@@ -145,18 +161,18 @@ YOLO11n & 60.5 & 69.6\\
 \end{tabular}
 \end{table}
 
-Fig.~\ref{fig:sn} shows the trade-off between the ball and the players for all the methods that we tried. The methods that use both the ball and the players keep almost as many players as the oracle, but they lose the ball more often.
+Fig.~\ref{fig:sn} illustrates the trade-off between the ball and the players for all the approaches that we tried. Those that combine the ball and the players keep almost as many players as the oracle, but they lose the ball more often.
 
 \begin{figure}[t]
 \centering
 \centering
 \includegraphics[width=0.85\columnwidth]{figs/sn_scatter.pdf}
-\caption{Ball in crop and players in crop (after smoothing) on the SN test clips.}
+\caption{Ball in crop and players in crop (after smoothing) on the SN test clips. Colour and shape show the ball detector, and bold text shows what the window follows. Grey diamonds are reference crops; all except the fixed centre use the annotations.}
 \label{fig:sn}
 \end{figure}
 
 \subsection{Training data, input size and encoder}
-Table~\ref{tab:ball2} shows that more data and a larger input help the most. The augmentation does not change the accuracy on clean frames, but it makes the network lose less under synthetic bad weather and lighting. Table~\ref{tab:light} compares encoders. MobileNetV3-Large is almost as accurate as ResNet-18 and needs less CPU time. MobileNetV4-Small at the smaller input is the fastest.
+Table~\ref{tab:ball2} indicates that more data and a bigger input help the most. The augmentation does not affect the accuracy on clean frames, but the network loses less under synthetic bad weather and lighting. Table~\ref{tab:light} compares the encoders. MobileNetV3-Large is about as accurate as ResNet-18 and uses less CPU time. MobileNetV4-Small with the smaller input is the fastest.
 
 \begin{table}[t]
 \centering
@@ -217,7 +233,7 @@ SN frames only, $504\times896$ & 59.5 & 64.0 & 83.2\\
 \end{table}
 
 \subsection{Other sports}
-SportsMOT also has basketball and volleyball videos. We train the same player network on them, without other changes. After smoothing, it keeps as many players as the smoothed oracle, about $65\%$ in basketball and $56\%$ in volleyball. Table~\ref{tab:sports} shows the details. The network that we trained on football keeps fewer players in these sports than a network trained on the sport itself, by 5 points in basketball and 3 to 4 points in volleyball. One network trained on all three sports is as good as the three separate networks.
+SportsMOT also has basketball and volleyball videos. We train the same player network on these with no other modifications. After smoothing, it keeps about the same share of players as the smoothed oracle, about $65\%$ in basketball and $56\%$ in volleyball (Table~\ref{tab:sports}). The network trained on football keeps fewer players in these sports than a network trained specifically on each sport, by 5 points in basketball and 3 to 4 points in volleyball. One network trained on all three sports is just as good as the three individual networks.
 
 \begin{table}[t]
 \centering
@@ -240,13 +256,13 @@ Oracle, smoothed & 48.4 & 65.2 & 55.9\\
 \end{table}
 
 \subsection{Bad weather and light}
-We changed the test frames in eleven synthetic ways~\cite{hendrycks2019}, such as fog, darkness, harsh sun, shadows and a tilted camera. Without augmentation, harsh sun costs the larger network up to 10 points of hit rate, and darkness, shadow and dense fog cost 5 to 7 points. With augmentation, the network loses at most $3.4$ points. We have no labelled footage of real bad weather.
+We altered the test frames in eleven synthetic ways~\cite{hendrycks2019}, such as fog, darkness, harsh sun, shadow and a tilted camera. Without augmentation, harsh sun costs the larger network up to 10 points of hit rate, and darkness, shadow and heavy fog cost 5 to 7 points. With augmentation, the loss is at most $3.4$ points. We do not have any labelled footage of real bad weather.
 
 \subsection{Looking ahead}
 On long passes and shots, a smoothed camera reacts late. We check whether the window already contains the place where the ball will be 0.96\,s later, at the start of each large ball move. Without looking ahead, this holds for $23.8\%$ of the moves. Looking 1\,s ahead raises it to $44.9\%$, and ball in crop stays almost the same ($92.9\to93.2\%$).
 
 \subsection{Zoom}
-The system can also zoom in, by up to $1.5\times$, around the ball and the three nearest players. The players then look larger: their median height in a $1080\times1920$ video grows from 190 to 215 pixels. Ball in crop stays almost the same ($90.4$ against $90.0\%$). However, fewer of the three nearest players stay inside the window ($83.1$ against $88.6\%$), so we leave the zoom off by default.
+The system can also zoom in, by up to $1.5\times$, on the ball and the three closest players. The players then appear bigger: their median height in a $1080\times1920$ video increases from 190 to 215 pixels. Ball in crop does not change much ($90.4\%$ without zoom, $90.0\%$ with it). However, fewer of the three closest players remain in the window ($83.1\%$ instead of $88.6\%$), so we leave the zoom off by default.
 
 \section{Limitations and Conclusion}
 Our reference windows come from a rule and not from a human camera operator, and we ran no user study. We measured the speed on laptops and not on phones. Looking ahead and optimising the whole path do not work for live streams. Still, small networks can keep the ball in a 9:16 crop in about 90\% of the frames where it is visible. More training data and a larger input helped the most. Future work should compare with a human operator and measure the system on phones.

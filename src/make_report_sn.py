@@ -67,16 +67,33 @@ def tables(ev):
 
 
 def fig_scatter(ev):
-    fig, ax = plt.subplots(figsize=(3.4, 2.6))
+    """Colour and shape = ball detector, hollow = no tracker, text next to a group = crop policy, grey = reference crops."""
+    det = {"ball_r18": ("ResNet-18 heatmap (ours)", "#0072B2", "o"), "ball_yolo11n": ("YOLO11n", "#D55E00", "s"),
+           "fb": ("FootAndBall-style", "#009E73", "^")}
+    ref = {"fixed_centre": ("Fixed centre", (5, 0), "left", "center"), "gt_player_median": ("Median player", (-5, 0), "right", "center"),
+           "gt_ball_only": ("True ball only", (-3, 5), "left", "bottom"),
+           "gt_ball_plus_pred_players_sn": ("True ball + predicted players", (-3, 5), "left", "bottom"),
+           "oracle_ball_players": ("Oracle", (5, -2), "left", "center")}
+    fig, ax = plt.subplots(figsize=(3.4, 2.65)); fs = 7
     for k, v in ev["baselines"].items():
-        s = v[SMOOTH]; ax.scatter(100 * s["players_in_crop"], 100 * s["ball_in_crop"], marker="s", c="gray", s=14)
-        ax.annotate(BASE[k].split(" (")[0], (100 * s["players_in_crop"], 100 * s["ball_in_crop"]), fontsize=5, xytext=(2, 2), textcoords="offset points")
+        x, y = 100 * v[SMOOTH]["players_in_crop"], 100 * v[SMOOTH]["ball_in_crop"]; txt, off, ha, va = ref[k]
+        ax.scatter(x, y, marker="D", c="0.45", s=18, lw=0)
+        ax.annotate(txt, (x, y), xytext=off, textcoords="offset points", fontsize=fs, ha=ha, va=va, color="0.3")
     for k, v in ev["systems"].items():
-        s = v["scores"][SMOOTH]; b = k.split("|")[0]
-        ax.scatter(100 * s["players_in_crop"], 100 * s["ball_in_crop"], c="C0" if b == "ball_r18" else "C1", s=14)
+        b, _, pol = k.split("|"); _, c, m = det["fb" if b.startswith("fb") else b]; s = v["scores"][SMOOTH]
+        hollow = pol == "fused_raw_ball"
+        ax.scatter(100 * s["players_in_crop"], 100 * s["ball_in_crop"], marker=m, s=22, fc="none" if hollow else c, ec=c if hollow else "white",
+                   lw=0.9 if hollow else 0.4, zorder=3)
+    for txt, x, y in (("Ball only", 34.8, 80), ("Ball + players", 49.2, 84), ("Players only", 55.8, 46)):
+        ax.text(x, y, txt, fontsize=fs, ha="center", va="center", weight="bold")
+    for n, c, m in det.values():
+        ax.scatter([], [], c=c, marker=m, s=22, label=n)
+    ax.scatter([], [], fc="none", ec="0.2", marker="o", s=22, lw=0.9, label="hollow: without tracker")
+    ax.scatter([], [], c="0.45", marker="D", s=18, label="reference crops")
+    ax.set_xlim(32, 59); ax.set_ylim(36, 105); ax.set_yticks(range(40, 101, 10))
     ax.set_xlabel("Players in crop [%]"); ax.set_ylabel("Ball in crop [%]")
-    ax.scatter([], [], c="C0", s=14, label="ResNet-18 ball"); ax.scatter([], [], c="C1", s=14, label="YOLO11n ball"); ax.scatter([], [], c="gray", marker="s", s=14, label="GT baselines")
-    ax.legend(fontsize=5.5, frameon=False); fig.tight_layout(); fig.savefig(PAPER / "figs" / "sn_scatter.pdf"); plt.close(fig)
+    fig.legend(*ax.get_legend_handles_labels(), fontsize=fs, frameon=False, loc="upper center", ncol=2, handletextpad=0.3, columnspacing=1.2, borderaxespad=0.1)
+    fig.tight_layout(rect=(0, 0, 1, 0.84)); fig.savefig(PAPER / "figs" / "sn_scatter.pdf"); plt.close(fig)
 
 
 def fig_traj(ev, te, est_c, est_ball):
